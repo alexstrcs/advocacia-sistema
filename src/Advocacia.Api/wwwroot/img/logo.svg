@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 640" role="img" aria-label="Pereira | Camphorst | Pilatti — Advocacia e Consultoria Jurídica">
+  <!-- Redesenho vetorial do logo do escritório. Para usar o arquivo original, salve-o como img/logo.png e troque o src no index.html. -->
+  <circle cx="320" cy="320" r="316" fill="#fff"/>
+  <circle cx="320" cy="320" r="304" fill="none" stroke="#111" stroke-width="7"/>
+  <circle cx="320" cy="320" r="292" fill="none" stroke="#111" stroke-width="2.5"/>
+  <g stroke="#111" stroke-width="2.5">
+    <line x1="318" y1="92" x2="318" y2="424"/>
+    <line x1="127" y1="262" x2="508" y2="262"/>
+  </g>
+  <g font-family="Georgia, 'Times New Roman', serif" fill="#111" text-anchor="middle">
+    <text x="220" y="222" font-size="118">P</text>
+    <text x="412" y="222" font-size="118">C</text>
+    <text x="220" y="392" font-size="118">P</text>
+  </g>
+  <!-- balança -->
+  <g fill="#111" stroke="#111">
+    <circle cx="410" cy="292" r="6" stroke="none"/>
+    <path d="M407 298 h6 l3 100 h-12 z" stroke="none"/>
+    <path d="M380 404 h60 l8 10 h-76 z" stroke="none"/>
+    <path d="M364 318 q46 -16 92 0" fill="none" stroke-width="5"/>
+    <line x1="366" y1="318" x2="348" y2="370" stroke-width="1.6"/>
+    <line x1="366" y1="318" x2="384" y2="370" stroke-width="1.6"/>
+    <line x1="454" y1="318" x2="436" y2="374" stroke-width="1.6"/>
+    <line x1="454" y1="318" x2="472" y2="374" stroke-width="1.6"/>
+    <path d="M346 370 h40 q-20 16 -40 0 z" stroke="none"/>
+    <path d="M434 374 h40 q-20 16 -40 0 z" stroke="none"/>
+  </g>
+  <text x="320" y="474" font-family="Georgia, 'Times New Roman', serif" font-size="29" letter-spacing="1.5" fill="#111" text-anchor="middle">PEREIRA | CAMPHORST | PILATTI</text>
+  <line x1="126" y1="492" x2="514" y2="492" stroke="#111" stroke-width="1.6"/>
+  <text x="320" y="516" font-family="Georgia, 'Times New Roman', serif" font-size="12.5" letter-spacing="3.2" fill="#111" text-anchor="middle">ADVOCACIA E CONSULTORIA JURÍDICA</text>
+</svg>

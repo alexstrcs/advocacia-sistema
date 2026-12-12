@@ -1,0 +1,14 @@
+# Um serviço por escritório. Tudo de cada um fica em escritorios/<sigla>/:
+#   banco/  arquivos/  chaves/  backups/  config/<sigla>.env
+# Novo escritório: copie a pasta escritorios/pcp (só a estrutura e o config de exemplo),
+# copie o bloco "pcp" abaixo, troque a sigla e a porta.
+services:
+  pcp:
+    build: .
+    image: advocacia-sistema
+    restart: unless-stopped
+    env_file: escritorios/pcp/config/pcp.env   # chaves e plano (fora do git)
+    volumes:
+      - ./escritorios/pcp:/escritorio
+    ports:
+      - "127.0.0.1:8081:8080"          # o proxy com HTTPS (Caddy) publica no domínio do escritório

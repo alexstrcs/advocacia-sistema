@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pereira | Camphorst | Pilatti · Sistema do escritório</title>
+  <link rel="icon" href="img/logo.svg">
+  <link rel="stylesheet" href="styles.css?v=7">
+</head>
+<body class="sem-sessao">
+  <aside class="menu">
+    <a class="marca" href="#/inicio" title="Início">
+      <img src="img/logo.svg" alt="Pereira | Camphorst | Pilatti">
+    </a>
+    <nav>
+      <a href="#/inicio" data-secao="inicio">Início</a>
+      <a href="#/atendimentos" data-secao="atendimentos">Atendimentos</a>
+      <a href="#/clientes" data-secao="clientes">Clientes</a>
+      <a href="#/agenda" data-secao="agenda">Agenda</a>
+      <a href="#/tarefas" data-secao="tarefas">Tarefas</a>
+      <a href="#/processos" data-secao="processos">Processos</a>
+      <div class="grupo">Assistente IA</div>
+      <a href="#/conversas" data-secao="conversas">Conversas</a>
+      <a href="#/agentes" data-secao="agentes">Agentes</a>
+      <div class="grupo" data-perfis="Administrador,Advogado">Configurações</div>
+      <a href="#/equipe" data-secao="equipe" data-perfis="Administrador,Advogado">Equipe e mensagens</a>
+      <a href="#/usuarios" data-secao="usuarios" data-perfis="Administrador">Usuários</a>
+      <a href="#/integracoes" data-secao="integracoes" data-perfis="Administrador,Advogado">Integrações</a>
+    </nav>
+    <div class="rodape-menu">
+      <button type="button" id="indicador-ia" class="indicador-ia"></button>
+      <div id="usuario-menu" class="usuario-menu"></div>
+    </div>
+  </aside>
+  <div class="corpo">
+    <header class="topo">
+      <div class="busca-global">
+        <input id="busca-global" type="search" placeholder="Pesquisa rápida: nome, telefone, CPF, nº do processo…" autocomplete="off">
+        <div id="resultados-busca" class="resultados" hidden></div>
+      </div>
+    </header>
+    <main id="app"></main>
+  </div>
+  <div id="aviso" class="aviso" hidden></div>
+  <dialog id="dialogo"></dialog>
+  <script src="app.js?v=7"></script>
+  <script src="telas-escritorio.js?v=7"></script>
+  <script src="telas-ia.js?v=7"></script>
+  <script src="telas-acesso.js?v=7"></script>
+  <script>
+    if (typeof iniciar === "function") iniciar();
+    else document.getElementById("app").innerHTML =
+      '<div class="cartao">Não foi possível carregar as telas. Recarregue a página com <strong>Ctrl+F5</strong>.</div>';
+  </script>
+</body>
+</html>

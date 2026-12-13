@@ -84,6 +84,10 @@ dotnet user-secrets set "Claude:ApiKey" "<sua-chave>" --project src/Advocacia.Ap
 - **Plano de IA** (`PlanoIa`): franquia mensal em dólares de API (`FranquiaMensalUsd`; 0 = sem limite). O escritório vê só o percentual, no rodapé do menu. Ao chegar a 100% os agentes param; um administrador pode contratar um pacote adicional (`PrecoPacote`), que soma mais uma franquia no mês. Os pacotes ficam registrados em `/api/ia/pacotes` para a cobrança.
 - **Detalhes técnicos**: Messages API com o loop de ferramentas no servidor (`Services/Claude`), PDFs pela Files API, cache de prompt automático e fallback de recusa (Opus e Sonnet).
 
+### Agentes no Claude do computador (MCP)
+
+O projeto `src/Advocacia.Mcp` é um servidor MCP: o app Claude ou o Claude Code do computador consultam clientes, processos e documentos e trabalham como cada agente do site, usando a assinatura do Claude (sem chave de API). Como publicar e ligar: [src/Advocacia.Mcp/LEIA-ME.md](src/Advocacia.Mcp/LEIA-ME.md).
+
 ### Uma pasta por escritório
 
 Tudo de um escritório fica em `escritorios/<sigla>/`, fora do código:
@@ -117,7 +121,7 @@ Preto e branco, com títulos em serifa, como no logo. O logo em `wwwroot/img/log
 dotnet test
 ```
 
-São 44 testes, que cobrem:
+São 45 testes, que cobrem:
 - CPF/CNPJ e o checklist automático
 - mensagens prontas com o link do WhatsApp
 - a pesquisa rápida sem acento
@@ -132,6 +136,7 @@ São 44 testes, que cobrem:
 - franquia de IA, pacote adicional e resumo de conversas longas
 - atualização dos agentes padrão sem mexer nos personalizados
 - backup diário do banco
+- servidor MCP: um prompt por agente e as ferramentas lendo o banco
 
 ## Antes de usar com dados reais
 

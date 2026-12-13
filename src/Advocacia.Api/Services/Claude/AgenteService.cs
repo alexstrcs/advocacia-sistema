@@ -23,7 +23,7 @@ public class AgenteService(
     TimeProvider relogio,
     ILogger<AgenteService> log)
 {
-    private const string RegrasGerais = """
+    public const string RegrasGerais = """
         Você trabalha dentro do sistema de gestão de um escritório de advocacia brasileiro e conversa com os
         advogados e a equipe do escritório. Responda em português do Brasil.
 

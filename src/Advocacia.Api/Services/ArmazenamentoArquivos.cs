@@ -10,7 +10,7 @@ public class ArmazenamentoOptions
 }
 
 /// <summary>Guarda arquivos em disco. Trocar por S3/Azure Blob em produção, mantendo a mesma interface.</summary>
-public class ArmazenamentoArquivos(Microsoft.Extensions.Options.IOptions<ArmazenamentoOptions> opcoes, IWebHostEnvironment env)
+public class ArmazenamentoArquivos(Microsoft.Extensions.Options.IOptions<ArmazenamentoOptions> opcoes, IHostEnvironment env)
 {
     private readonly string _raiz = Path.GetFullPath(Path.Combine(env.ContentRootPath, opcoes.Value.Pasta));
 

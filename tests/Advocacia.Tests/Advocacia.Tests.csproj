@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Advocacia.Api\Advocacia.Api.csproj" />
+    <ProjectReference Include="..\..\src\Advocacia.Mcp\Advocacia.Mcp.csproj" />
   </ItemGroup>
 
 </Project>

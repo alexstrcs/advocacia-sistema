@@ -16,6 +16,7 @@ namespace Advocacia.Tests;
 /// <summary>Sobe a API com banco SQLite temporário e um Claude falso.</summary>
 public class ApiFactory : WebApplicationFactory<Program>
 {
+    public string Pasta => _pasta;
     private readonly string _pasta = Path.Combine(Path.GetTempPath(), "advocacia-testes-" + Guid.NewGuid().ToString("N"));
     public ClaudeFalso Claude { get; } = new();
     public DataJudFalso DataJud { get; } = new();

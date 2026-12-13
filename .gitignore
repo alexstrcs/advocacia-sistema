@@ -495,3 +495,6 @@ escritorios/*/chaves/
 escritorios/*/backups/
 escritorios/*/config/*.env
 src/Advocacia.Api/chaves/
+
+# Servidor MCP publicado para o Claude do computador
+publicado/

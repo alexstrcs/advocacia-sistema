@@ -26,6 +26,8 @@ public class ClaudeOptions
     /// <summary>Caminho do advocacia-mcp.exe (padrão: publicado/mcp na raiz do projeto).</summary>
     public string? McpExe { get; set; }
     public int ClaudeCodeMinutos { get; set; } = 10;
+    /// <summary>MCP do app WhatsApp MCP (whatsappmcp.com.br) no modo Claude Code. Vazio desliga o WhatsApp nos agentes.</summary>
+    public string? WhatsAppMcp { get; set; } = "http://127.0.0.1:47821/mcp";
 }
 
 /// <summary>Ponto único de contato com a API do Claude (fácil de trocar por um fake nos testes).</summary>

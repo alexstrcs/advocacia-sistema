@@ -242,8 +242,22 @@ public class AgenteService(
 
         var sistema = conversa.InstrucoesSistema +
                       "\n\n# Ferramentas\nOs dados do escritório estão no servidor MCP \"advocacia\". Use só as ferramentas dele que estiverem disponíveis.";
-        log.LogInformation("Conversa {Conversa}: enviando pelo Claude Code ({Modelo}, {Esforco})", conversa.Id, conversa.Modelo, conversa.Esforco);
-        var r = await claudeCode.ExecutarAsync(sistema, pedido.ToString(), conversa.Modelo, conversa.Esforco, liberadas, ct);
+
+        // WhatsApp (app WhatsApp MCP aberto neste PC): leitura sempre; envio só quando esta mensagem é a confirmação do usuário.
+        List<string> whatsApp = [];
+        if (await claudeCode.WhatsAppDisponivelAsync(ct))
+        {
+            whatsApp.AddRange(WhatsAppRegras.Leitura);
+            var confirmou = WhatsAppRegras.EhConfirmacao(req.Texto) && janela.Count > 0;
+            if (confirmou) whatsApp.Add(WhatsAppRegras.Envio);
+            sistema += "\n\n" + WhatsAppRegras.Texto + "\n" + (confirmou
+                ? "- O usuário acabou de confirmar. Envie exatamente a mensagem que você propôs na sua última resposta, para aquele contato, uma única vez, e diga que enviou."
+                : "- Nesta resposta o envio está bloqueado. Para propor um envio, mostre o contato (nome e número) e o texto exato e termine perguntando \"Posso enviar?\". O envio só é liberado quando o usuário responder confirmando (ex.: \"ok\", \"pode enviar\").");
+        }
+
+        log.LogInformation("Conversa {Conversa}: enviando pelo Claude Code ({Modelo}, {Esforco}, WhatsApp: {WhatsApp})",
+            conversa.Id, conversa.Modelo, conversa.Esforco, whatsApp.Count > 0);
+        var r = await claudeCode.ExecutarAsync(sistema, pedido.ToString(), conversa.Modelo, conversa.Esforco, liberadas, whatsApp, ct);
 
         var texto = string.IsNullOrWhiteSpace(r.Texto) ? "_(sem resposta em texto)_" : r.Texto;
         var usuario = NovaMensagem(conversa, "user", blocosUsuario, req.Texto);

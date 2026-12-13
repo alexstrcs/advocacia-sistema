@@ -76,6 +76,7 @@ a { color: var(--texto); }
 
 /* telas de acesso (login, primeiro acesso): sem menu e sem pesquisa */
 body.sem-sessao .menu, body.sem-sessao .topo { display: none; }
+body.sem-sessao main { max-width: none; } /* sem o menu, a caixa centraliza na tela toda */
 .acesso { max-width: 400px; margin: 8vh auto 0; text-align: center; }
 .acesso .cartao { text-align: left; padding: 26px 28px; }
 .acesso-logo { width: 110px; height: 110px; border-radius: 50%; margin-bottom: 20px; }

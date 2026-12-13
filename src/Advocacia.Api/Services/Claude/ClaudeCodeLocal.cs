@@ -18,8 +18,29 @@ public class ClaudeCodeLocal(IOptions<ClaudeOptions> opcoes, IConfiguration conf
 {
     public bool Ligado => string.Equals(opcoes.Value.Modo, "ClaudeCode", StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>
+    /// O app do WhatsApp MCP (whatsappmcp.com.br) está aberto neste PC e conectado? Claude:WhatsAppMcp vazio desliga.
+    /// </summary>
+    public async Task<bool> WhatsAppDisponivelAsync(CancellationToken ct)
+    {
+        if (!Uri.TryCreate(opcoes.Value.WhatsAppMcp, UriKind.Absolute, out var mcp)) return false;
+        try
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(2) };
+            using var doc = JsonDocument.Parse(await http.GetStringAsync(new Uri(mcp, "/api/status"), ct));
+            return doc.RootElement.TryGetProperty("whatsapp", out var w)
+                   && w.TryGetProperty("connected", out var c) && c.ValueKind == JsonValueKind.True;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            return false;
+        }
+    }
+
+    /// <param name="ferramentas">Do servidor do sistema (advocacia).</param>
+    /// <param name="ferramentasWhatsApp">Do servidor do WhatsApp; vazio = WhatsApp fora desta resposta.</param>
     public async Task<ResultadoClaudeCode> ExecutarAsync(string sistema, string pedido, string modelo, string esforco,
-        IEnumerable<string> ferramentas, CancellationToken ct)
+        IEnumerable<string> ferramentas, IReadOnlyCollection<string> ferramentasWhatsApp, CancellationToken ct)
     {
         var exe = AcharClaude() ?? throw new ClaudeIndisponivelException(
             "Modo Claude Code ligado, mas o Claude Code não foi encontrado neste computador. Instale o app do Claude ou defina Claude:ClaudeCodeExe.");
@@ -33,10 +54,9 @@ public class ClaudeCodeLocal(IOptions<ClaudeOptions> opcoes, IConfiguration conf
             var arqSistema = Path.Combine(pasta, "sistema.md");
             await File.WriteAllTextAsync(arqSistema, sistema, ct);
             var arqMcp = Path.Combine(pasta, "mcp.json");
-            await File.WriteAllTextAsync(arqMcp, JsonSerializer.Serialize(new
-            {
-                mcpServers = new Dictionary<string, object> { ["advocacia"] = new { command = mcp, args = ArgsMcp() } },
-            }), ct);
+            var servidores = new Dictionary<string, object> { ["advocacia"] = new { command = mcp, args = ArgsMcp() } };
+            if (ferramentasWhatsApp.Count > 0) servidores["whatsapp"] = new { type = "http", url = opcoes.Value.WhatsAppMcp };
+            await File.WriteAllTextAsync(arqMcp, JsonSerializer.Serialize(new { mcpServers = servidores }), ct);
 
             var psi = new ProcessStartInfo(exe)
             {
@@ -60,7 +80,9 @@ public class ClaudeCodeLocal(IOptions<ClaudeOptions> opcoes, IConfiguration conf
                 "--no-session-persistence",
             ];
             foreach (var a in args) psi.ArgumentList.Add(a);
-            var liberadas = ferramentas.Select(f => $"mcp__advocacia__{f}").ToList();
+            // O que não está nesta lista é negado sem perguntar (modo -p): é a trava de verdade, não só a instrução.
+            var liberadas = ferramentas.Select(f => $"mcp__advocacia__{f}")
+                .Concat(ferramentasWhatsApp.Select(f => $"mcp__whatsapp__{f}")).ToList();
             if (liberadas.Count > 0)
             {
                 psi.ArgumentList.Add("--allowedTools");
@@ -93,7 +115,7 @@ public class ClaudeCodeLocal(IOptions<ClaudeOptions> opcoes, IConfiguration conf
                 {
                     foreach (var b in c.EnumerateArray())
                         if (b.TryGetProperty("type", out var bt) && bt.GetString() == "tool_use" && b.TryGetProperty("name", out var n))
-                            usadas.Add(n.GetString()!.Replace("mcp__advocacia__", ""));
+                            usadas.Add(n.GetString()!.Replace("mcp__advocacia__", "").Replace("mcp__whatsapp__", "whatsapp: "));
                 }
                 else if (tipo == "result") final = e;
             }

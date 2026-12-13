@@ -154,6 +154,25 @@ function markdown(texto) {
 const rotas = [];
 /** Registra uma tela: o padrão casa com o hash (#/...) e os grupos viram parâmetros. */
 const rota = (padrao, tela) => rotas.push([padrao, tela]);
+// Voltar / avançar como no navegador. Cada tela visitada guarda a posição no histórico,
+// para os botões ficarem apagados quando não há para onde ir.
+let _posNav = 0, _maxNav = 0;
+function marcarPosicao() {
+  if (typeof history.state?.pos !== "number") {
+    _maxNav = _posNav + 1;
+    history.replaceState({ pos: _maxNav }, "");
+  }
+  _posNav = history.state.pos;
+  document.getElementById("voltar").disabled = _posNav <= 1;
+  document.getElementById("avancar").disabled = _posNav >= _maxNav;
+}
+function ligarNavegacao() {
+  document.getElementById("voltar").onclick = () => history.back();
+  document.getElementById("avancar").onclick = () => history.forward();
+  window.addEventListener("hashchange", marcarPosicao);
+  marcarPosicao();
+}
+
 const parametro = (nome) => new URLSearchParams(location.hash.split("?")[1] ?? "").get(nome);
 
 async function rotear() {
@@ -310,6 +329,7 @@ function entrarNoSistema(usuario) {
   if (!_ligado) {
     window.addEventListener("hashchange", () => sessao && rotear());
     ligarPesquisaRapida();
+    ligarNavegacao();
     _ligado = true;
   }
   // Tela aberta antes (ex.: de outro usuário) que este perfil não acessa: vai para o Início.

@@ -76,7 +76,6 @@ a { color: var(--texto); }
 
 /* telas de acesso (login, primeiro acesso): sem menu e sem pesquisa */
 body.sem-sessao .menu, body.sem-sessao .topo { display: none; }
-body.sem-sessao main { max-width: none; } /* sem o menu, a caixa centraliza na tela toda */
 .acesso { max-width: 400px; margin: 8vh auto 0; text-align: center; }
 .acesso .cartao { text-align: left; padding: 26px 28px; }
 .acesso-logo { width: 110px; height: 110px; border-radius: 50%; margin-bottom: 20px; }
@@ -88,8 +87,16 @@ code.senha { font-size: 17px; padding: 3px 8px; background: #f4f3ef; border-radi
 
 /* ---------- topo + pesquisa rápida ---------- */
 .corpo { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.topo { padding: 14px 36px; border-bottom: 1px solid var(--borda); background: var(--painel); position: sticky; top: 0; z-index: 5; }
-.busca-global { position: relative; max-width: 640px; }
+.topo { padding: 14px 36px; border-bottom: 1px solid var(--borda); background: var(--painel); position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 14px; }
+.navegacao { display: flex; gap: 6px; }
+.navegacao button {
+  width: 40px; height: 40px; padding: 0; font-size: 19px; line-height: 1; background: #fff; color: var(--texto, #161616);
+  border: 1px solid var(--borda); border-radius: var(--raio);
+}
+.navegacao button:hover:not(:disabled) { background: #f4f3ef; }
+.navegacao button:disabled { opacity: .35; cursor: default; }
+.busca-global { position: relative; flex: 1; max-width: 640px; }
 .busca-global input { width: 100%; padding: 10px 14px; font-size: 15px; }
 .resultados {
   position: absolute; top: calc(100% + 6px); left: 0; right: 0; background: #fff; border: 1px solid var(--borda);
@@ -101,7 +108,7 @@ code.senha { font-size: 17px; padding: 3px 8px; background: #f4f3ef; border-radi
 .resultados .nome { font-weight: 600; }
 .resultados .detalhe { font-size: 13px; color: var(--suave); }
 
-main { padding: 28px 36px 40px; max-width: 1320px; width: 100%; }
+main { padding: 28px 36px 40px; width: 100%; } /* ocupa a largura que a tela tiver */
 
 /* ---------- controles ---------- */
 .barra { display: flex; gap: 10px; align-items: center; margin-bottom: 16px; flex-wrap: wrap; }

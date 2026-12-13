@@ -177,7 +177,7 @@ async function editarAtendimento(id) {
   aoEnviar(d.querySelector("form"), async (corpo) => {
     await api(id ? `/api/atendimentos/${id}` : "/api/atendimentos", { method: id ? "PUT" : "POST", body: corpo });
     d.close(); aviso("Atendimento salvo.");
-    if (location.hash.startsWith("#/atendimentos")) { history.replaceState(null, "", "#/atendimentos"); rotear(); }
+    if (location.hash.startsWith("#/atendimentos")) { history.replaceState(history.state, "", "#/atendimentos"); rotear(); }
   });
   d.querySelector("#converter")?.addEventListener("click", () => { d.close(); converterAtendimento(id); });
   d.querySelector("#excluir")?.addEventListener("click", async () => {

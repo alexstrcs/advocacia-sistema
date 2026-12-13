@@ -28,6 +28,7 @@ builder.Services.AddSingleton<ArmazenamentoArquivos>();
 
 builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.Secao));
 builder.Services.AddSingleton<IClaudeGateway, ClaudeGateway>();
+builder.Services.AddSingleton<ClaudeCodeLocal>();
 builder.Services.AddScoped<DocumentosClaude>();
 builder.Services.AddScoped<FerramentasAgente>();
 builder.Services.AddScoped<AgenteService>();

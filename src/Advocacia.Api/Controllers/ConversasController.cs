@@ -11,11 +11,11 @@ namespace Advocacia.Api.Controllers;
 /// <summary>Conversas com os agentes.</summary>
 [ApiController]
 [Route("api/conversas")]
-public class ConversasController(AppDbContext db, AgenteService agentes, IClaudeGateway claude) : ControllerBase
+public class ConversasController(AppDbContext db, AgenteService agentes, IClaudeGateway claude, ClaudeCodeLocal claudeCode) : ControllerBase
 {
-    /// <summary>Diz se a chave do Claude está configurada.</summary>
+    /// <summary>Diz se a IA está pronta: chave da API configurada ou modo de teste pelo Claude Code.</summary>
     [HttpGet("/api/status")]
-    public object Status() => new { ClaudeConfigurado = claude.Configurado };
+    public object Status() => new { ClaudeConfigurado = claude.Configurado || claudeCode.Ligado, ModoClaudeCode = claudeCode.Ligado };
 
     [HttpGet]
     public async Task<List<ConversaResumo>> Listar(int? processoId, CancellationToken ct) =>

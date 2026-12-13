@@ -88,6 +88,8 @@ dotnet user-secrets set "Claude:ApiKey" "<sua-chave>" --project src/Advocacia.Ap
 
 O projeto `src/Advocacia.Mcp` é um servidor MCP: o app Claude ou o Claude Code do computador consultam clientes, processos e documentos e trabalham como cada agente do site, usando a assinatura do Claude (sem chave de API). Como publicar e ligar: [src/Advocacia.Mcp/LEIA-ME.md](src/Advocacia.Mcp/LEIA-ME.md).
 
+**Modo de teste do chat do site:** com `Claude__Modo=ClaudeCode` no `config/*.env` do escritório, o chat dos agentes no site roda no Claude Code deste computador (assinatura de quem está logado nele), com o modelo e o esforço de cada agente e só as ferramentas liberadas para ele, através do servidor MCP publicado em `publicado/mcp`. Não usa a API nem conta na franquia. É só para testes no próprio PC: a assinatura é pessoal e não pode atender a equipe do escritório. Apague a linha para voltar à API.
+
 ### Uma pasta por escritório
 
 Tudo de um escritório fica em `escritorios/<sigla>/`, fora do código:

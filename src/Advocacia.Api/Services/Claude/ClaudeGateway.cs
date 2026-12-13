@@ -19,6 +19,13 @@ public class ClaudeOptions
     public int LimiteContextoTokens { get; set; } = 60000;
     /// <summary>Modelo usado para resumir conversas longas (barato e rápido).</summary>
     public string ModeloResumo { get; set; } = "claude-haiku-5-5";
+    /// <summary>"Api" (padrão) ou "ClaudeCode": modo de teste que usa o Claude Code e a assinatura deste computador.</summary>
+    public string Modo { get; set; } = "Api";
+    /// <summary>Caminho do claude.exe (opcional: procura no PATH e dentro do app do Claude).</summary>
+    public string? ClaudeCodeExe { get; set; }
+    /// <summary>Caminho do advocacia-mcp.exe (padrão: publicado/mcp na raiz do projeto).</summary>
+    public string? McpExe { get; set; }
+    public int ClaudeCodeMinutos { get; set; } = 10;
 }
 
 /// <summary>Ponto único de contato com a API do Claude (fácil de trocar por um fake nos testes).</summary>

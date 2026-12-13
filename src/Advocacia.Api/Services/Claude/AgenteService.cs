@@ -21,7 +21,8 @@ public class AgenteService(
     ResumoConversa resumo,
     IConfiguration config,
     TimeProvider relogio,
-    ILogger<AgenteService> log)
+    ILogger<AgenteService> log,
+    ClaudeCodeLocal claudeCode)
 {
     public const string RegrasGerais = """
         Você trabalha dentro do sistema de gestão de um escritório de advocacia brasileiro e conversa com os
@@ -64,6 +65,7 @@ public class AgenteService(
 
     public async Task<RespostaAgente> EnviarAsync(int conversaId, EnviarMensagemRequest req, int? usuarioId, CancellationToken ct)
     {
+        if (claudeCode.Ligado) return await EnviarPeloClaudeCodeAsync(conversaId, req, ct);
         if (!claude.Configurado)
             throw new ClaudeIndisponivelException(
                 "Chave da API do Claude não configurada. Defina Claude:ApiKey (user-secrets) ou a variável ANTHROPIC_API_KEY.");
@@ -186,6 +188,73 @@ public class AgenteService(
         var textoResposta = textoFinal.Length > 0 ? textoFinal.ToString() : "_(sem resposta em texto)_";
         return new RespostaAgente(new MensagemDto(ultima.Id, "assistant", textoResposta, ultima.CriadaEm),
             ferramentasUsadas, entrada, saida, resumida);
+    }
+
+    /// <summary>
+    /// Modo de teste: a mensagem vai para o Claude Code do computador (assinatura de quem está logado nele), com o
+    /// modelo e o esforço do agente e só as ferramentas liberadas para ele. Não conta na franquia de IA do sistema.
+    /// O histórico vai como texto, já que cada chamada abre uma sessão nova do Claude Code.
+    /// </summary>
+    private async Task<RespostaAgente> EnviarPeloClaudeCodeAsync(int conversaId, EnviarMensagemRequest req, CancellationToken ct)
+    {
+        var conversa = await db.Conversas
+                           .Include(c => c.Processo).ThenInclude(p => p!.Cliente)
+                           .FirstOrDefaultAsync(c => c.Id == conversaId, ct)
+                       ?? throw new NaoEncontradoException($"Conversa {conversaId} não encontrada.");
+        var corte = conversa.ResumoAteMensagemId ?? 0;
+        var janela = await db.Mensagens.Where(m => m.ConversaId == conversa.Id && m.Id > corte && m.TextoExibicao != null)
+            .OrderBy(m => m.Id).ToListAsync(ct);
+
+        var liberadas = FerramentasAgente.Definicoes.Select(NomeFerramenta).Where(f => Liberada(conversa, f)).ToList();
+
+        var blocosUsuario = new List<JsonElement>();
+        var pedido = new StringBuilder();
+        if (conversa.Resumo is not null) pedido.Append(conversa.Resumo).Append("\n\n");
+        else if (janela.Count == 0)
+        {
+            var contexto = Contexto(conversa);
+            blocosUsuario.Add(Blocos.Texto(contexto));
+            pedido.Append(contexto).Append("\n\n");
+        }
+        if (janela.Count > 0)
+        {
+            if (conversa.Resumo is null) pedido.Append(Contexto(conversa)).Append("\n\n");
+            pedido.Append("# Conversa até aqui\n\n");
+            foreach (var m in janela)
+                pedido.Append(m.Papel == "user" ? "**Usuário:** " : "**Você respondeu:** ").Append(m.TextoExibicao).Append("\n\n");
+            pedido.Append("# Nova mensagem do usuário\n\n");
+        }
+
+        var docIds = (req.DocumentoIds ?? []).Distinct().ToList();
+        if (docIds.Count > 0)
+        {
+            var docs = await db.Documentos.Where(d => docIds.Contains(d.Id)).Select(d => new { d.Id, d.Nome }).ToListAsync(ct);
+            foreach (var id in docIds.Where(id => docs.All(d => d.Id != id)))
+                throw new NaoEncontradoException($"Documento {id} não encontrado.");
+            var nota = "Documentos anexados a esta mensagem (abra com ler_documento): " +
+                       string.Join("; ", docs.Select(d => $"id {d.Id} — {d.Nome}"));
+            blocosUsuario.Add(Blocos.Texto(nota));
+            pedido.Append(nota).Append("\n\n");
+            if (!liberadas.Contains("ler_documento")) liberadas.Add("ler_documento");
+        }
+        blocosUsuario.Add(Blocos.Texto(req.Texto));
+        pedido.Append(req.Texto);
+
+        var sistema = conversa.InstrucoesSistema +
+                      "\n\n# Ferramentas\nOs dados do escritório estão no servidor MCP \"advocacia\". Use só as ferramentas dele que estiverem disponíveis.";
+        log.LogInformation("Conversa {Conversa}: enviando pelo Claude Code ({Modelo}, {Esforco})", conversa.Id, conversa.Modelo, conversa.Esforco);
+        var r = await claudeCode.ExecutarAsync(sistema, pedido.ToString(), conversa.Modelo, conversa.Esforco, liberadas, ct);
+
+        var texto = string.IsNullOrWhiteSpace(r.Texto) ? "_(sem resposta em texto)_" : r.Texto;
+        var usuario = NovaMensagem(conversa, "user", blocosUsuario, req.Texto);
+        var resposta = NovaMensagem(conversa, "assistant", [Blocos.Texto(texto)], texto);
+        conversa.TokensEntrada += r.Entrada;
+        conversa.TokensSaida += r.Saida;
+        db.Mensagens.AddRange(usuario, resposta);
+        await db.SaveChangesAsync(ct);
+
+        return new RespostaAgente(new MensagemDto(resposta.Id, "assistant", texto, resposta.CriadaEm),
+            r.Ferramentas, r.Entrada, r.Saida, false);
     }
 
     private static bool Liberada(Conversa c, string ferramenta) =>

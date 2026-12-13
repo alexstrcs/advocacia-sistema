@@ -1,6 +1,7 @@
-<Solution>
+﻿<Solution>
   <Folder Name="/src/">
     <Project Path="src/Advocacia.Api/Advocacia.Api.csproj" />
+    <Project Path="src/Advocacia.Desktop/Advocacia.Desktop.csproj" />
     <Project Path="src/Advocacia.Mcp/Advocacia.Mcp.csproj" />
   </Folder>
   <Folder Name="/tests/">

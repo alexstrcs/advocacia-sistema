@@ -84,6 +84,16 @@ dotnet user-secrets set "Claude:ApiKey" "<sua-chave>" --project src/Advocacia.Ap
 - **Plano de IA** (`PlanoIa`): franquia mensal em dólares de API (`FranquiaMensalUsd`; 0 = sem limite). O escritório vê só o percentual, no rodapé do menu. Ao chegar a 100% os agentes param; um administrador pode contratar um pacote adicional (`PrecoPacote`), que soma mais uma franquia no mês. Os pacotes ficam registrados em `/api/ia/pacotes` para a cobrança.
 - **Detalhes técnicos**: Messages API com o loop de ferramentas no servidor (`Services/Claude`), PDFs pela Files API, cache de prompt automático e fallback de recusa (Opus e Sonnet).
 
+### App de Windows
+
+`src/Advocacia.Desktop` abre o sistema numa janela própria (WebView2), sem navegador: o servidor roda escondido só neste PC (127.0.0.1:5290), com os dados na pasta do escritório, e fecha junto com a janela. Links de fora (Google Agenda, tribunais) abrem no navegador padrão.
+
+```powershell
+.\publicar-app.ps1 -Escritorio pcp
+```
+
+Publica em `publicado\desktop` (app, servidor em `api\` e MCP em `mcp\`) e cria o atalho "Sistema do Escritório" na área de trabalho. Sem `-Escritorio`, o app pergunta a pasta na primeira abertura (fica em `advocacia-desktop.json`). Feche o app antes de publicar de novo. O backup diário e as rotinas automáticas só rodam com o app aberto.
+
 ### Agentes no Claude do computador (MCP)
 
 O projeto `src/Advocacia.Mcp` é um servidor MCP: o app Claude ou o Claude Code do computador consultam clientes, processos e documentos e trabalham como cada agente do site, usando a assinatura do Claude (sem chave de API). Como publicar e ligar: [src/Advocacia.Mcp/LEIA-ME.md](src/Advocacia.Mcp/LEIA-ME.md).

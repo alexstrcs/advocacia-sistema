@@ -5,7 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pereira | Camphorst | Pilatti · Sistema do escritório</title>
   <link rel="icon" href="img/logo.svg">
-  <link rel="stylesheet" href="styles.css?v=7">
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#121212">
+  <link rel="apple-touch-icon" href="img/icones/icone-180.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="PCP">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <link rel="stylesheet" href="styles.css?v=8">
 </head>
 <body class="sem-sessao">
   <aside class="menu">
@@ -34,6 +41,7 @@
   </aside>
   <div class="corpo">
     <header class="topo">
+      <button type="button" id="abrir-menu" class="abrir-menu" aria-label="Abrir o menu" aria-expanded="false">☰</button>
       <div class="navegacao">
         <button type="button" id="voltar" title="Voltar (Alt+←)" aria-label="Voltar">←</button>
         <button type="button" id="avancar" title="Avançar (Alt+→)" aria-label="Avançar">→</button>
@@ -45,16 +53,19 @@
     </header>
     <main id="app"></main>
   </div>
+  <div id="fundo-menu" class="fundo-menu"></div>
   <div id="aviso" class="aviso" hidden></div>
   <dialog id="dialogo"></dialog>
-  <script src="app.js?v=7"></script>
-  <script src="telas-escritorio.js?v=7"></script>
-  <script src="telas-ia.js?v=7"></script>
-  <script src="telas-acesso.js?v=7"></script>
+  <script src="app.js?v=8"></script>
+  <script src="telas-escritorio.js?v=8"></script>
+  <script src="telas-ia.js?v=8"></script>
+  <script src="telas-acesso.js?v=8"></script>
   <script>
     if (typeof iniciar === "function") iniciar();
     else document.getElementById("app").innerHTML =
       '<div class="cartao">Não foi possível carregar as telas. Recarregue a página com <strong>Ctrl+F5</strong>.</div>';
+    // App instalado no celular (PWA). Só funciona em https ou em localhost.
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
   </script>
 </body>
 </html>

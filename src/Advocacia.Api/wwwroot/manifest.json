@@ -1,0 +1,16 @@
+{
+  "name": "Pereira | Camphorst | Pilatti · Sistema do escritório",
+  "short_name": "PCP",
+  "description": "Clientes, processos, agenda e assistentes de IA do escritório.",
+  "lang": "pt-BR",
+  "start_url": "/#/inicio",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f6f5f2",
+  "theme_color": "#121212",
+  "icons": [
+    { "src": "img/icones/icone-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "img/icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "img/icones/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

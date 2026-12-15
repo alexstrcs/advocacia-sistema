@@ -171,6 +171,22 @@ function ligarNavegacao() {
   document.getElementById("avancar").onclick = () => history.forward();
   window.addEventListener("hashchange", marcarPosicao);
   marcarPosicao();
+  ligarMenuCelular();
+}
+
+/** No celular o menu fica escondido e abre por cima da tela pelo botão ☰. */
+function ligarMenuCelular() {
+  const botao = document.getElementById("abrir-menu");
+  const alternar = (abrir) => {
+    document.body.classList.toggle("menu-aberto", abrir);
+    botao.setAttribute("aria-expanded", String(abrir));
+  };
+  botao.onclick = () => alternar(!document.body.classList.contains("menu-aberto"));
+  document.getElementById("fundo-menu").onclick = () => alternar(false);
+  // Escolheu uma tela (ou clicou em senha/sair): fecha o menu.
+  document.querySelector(".menu").addEventListener("click", (e) => { if (e.target.closest("a, button")) alternar(false); });
+  window.addEventListener("hashchange", () => alternar(false));
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") alternar(false); });
 }
 
 const parametro = (nome) => new URLSearchParams(location.hash.split("?")[1] ?? "").get(nome);

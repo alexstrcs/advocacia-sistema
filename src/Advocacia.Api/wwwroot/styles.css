@@ -283,3 +283,83 @@ dialog h2 { margin-top: 0; }
 /* Secretaria não exclui registros: os botões de excluir nem aparecem (a API também recusa). */
 body[data-perfil="Secretaria"] button.perigo,
 body[data-perfil="Secretaria"] [data-excluir-nota] { display: none; }
+
+/* ---------- celular (e app instalado) ---------- */
+.abrir-menu, .fundo-menu { display: none; }
+
+/* Tela de toque: o que só aparecia com o mouse por cima fica sempre visível. */
+@media (hover: none) {
+  .checklist .remover { visibility: visible; }
+}
+
+@media (max-width: 760px) {
+  /* menu: gaveta que abre por cima pelo botão ☰ */
+  .menu {
+    position: fixed; left: 0; top: 0; z-index: 40; width: 260px; height: 100vh; height: 100dvh;
+    transform: translateX(-100%); transition: transform .2s ease; box-shadow: none;
+  }
+  body.menu-aberto .menu { transform: none; box-shadow: 0 0 40px rgba(0,0,0,.4); }
+  body.menu-aberto .fundo-menu { display: block; position: fixed; inset: 0; z-index: 35; background: rgba(0,0,0,.4); }
+  body.menu-aberto { overflow: hidden; }
+  .marca { width: 88px; margin-bottom: 14px; }
+  .marca img { width: 88px; height: 88px; }
+  .menu nav a { padding: 11px 24px; }
+
+  /* topo: ☰, voltar e a pesquisa numa linha só */
+  .topo { padding: 8px 10px; gap: 6px; }
+  .abrir-menu {
+    display: block; width: 40px; height: 40px; padding: 0; font-size: 20px; line-height: 1; flex-shrink: 0;
+    background: #121212; color: #fff; border: 1px solid #121212; border-radius: var(--raio);
+  }
+  .navegacao { gap: 4px; }
+  .navegacao button { width: 36px; height: 40px; }
+  #avancar { display: none; }
+  .busca-global { max-width: none; }
+  .busca-global input { padding: 9px 10px; }
+  .resultados { position: fixed; top: 58px; left: 8px; right: 8px; max-height: calc(100dvh - 72px); }
+
+  /* 16px nos campos: o iPhone não dá zoom sozinho ao tocar neles */
+  input, select, textarea, .busca-global input { font-size: 16px; }
+  button, .botao { padding: 10px 14px; }
+  button.mini { padding: 6px 10px; }
+
+  main { padding: 16px 12px 32px; }
+  h1 { font-size: 22px; margin-bottom: 14px; }
+  h2 { font-size: 18px; margin-top: 22px; }
+  .cartao { padding: 14px; }
+
+  /* formulários e grades em uma coluna */
+  .form { grid-template-columns: 1fr; }
+  .form .duplo { grid-column: 1 / -1; }
+  .form .acoes { flex-wrap: wrap; }
+  .duas { grid-template-columns: 1fr; }
+  .barra > .espaco + .suave.pequeno { display: none; } /* dicas de "arraste": no celular é tocar na ficha */
+
+  /* tabelas largas rolam para o lado em vez de espremer */
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  th, td { padding: 9px 10px; white-space: nowrap; }
+
+  /* quadros (atendimentos e tarefas): uma coluna por vez, deslizando para o lado */
+  .quadro { grid-auto-columns: 84%; scroll-snap-type: x mandatory; gap: 10px; }
+  .coluna { scroll-snap-align: start; }
+
+  /* agenda: um dia embaixo do outro */
+  .semana { grid-template-columns: 1fr; }
+  .dia { min-height: 0; }
+
+  /* chat dos agentes ocupando a tela */
+  .chat { height: calc(100vh - 90px); height: calc(100dvh - 90px); }
+  .msg { max-width: 100%; padding: 10px 12px; }
+  .envio textarea { min-height: 64px; }
+
+  /* diálogos em tela cheia */
+  dialog {
+    width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; padding: 16px 14px;
+    border: 0; border-radius: 0;
+  }
+  dialog .form-acesso { min-width: 0; }
+
+  .aviso { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+  .acesso { margin: 5vh 14px 0; }
+  .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -18,7 +18,20 @@ public static class PastaEscritorio
         var pasta = config["Escritorio:Pasta"];
         // Sem pasta definida: tudo ao lado do sistema, como nas versões anteriores.
         var raiz = string.IsNullOrWhiteSpace(pasta) ? env.ContentRootPath : Absoluto(pasta, env);
-        if (!string.IsNullOrWhiteSpace(pasta)) LerConfig(config, Path.Combine(raiz, "config"));
+        if (!string.IsNullOrWhiteSpace(pasta))
+        {
+            var pastaConfig = Path.Combine(raiz, "config");
+            LerConfig(config, pastaConfig);
+            // Chave do Google: caminho relativo vale a partir de config/; sem caminho, usa config/google-agenda.json se existir.
+            var chaveGoogle = config["GoogleAgenda:ArquivoCredenciais"];
+            if (string.IsNullOrWhiteSpace(chaveGoogle))
+            {
+                var padrao = Path.Combine(pastaConfig, "google-agenda.json");
+                if (File.Exists(padrao)) config["GoogleAgenda:ArquivoCredenciais"] = padrao;
+            }
+            else if (!Path.IsPathRooted(chaveGoogle))
+                config["GoogleAgenda:ArquivoCredenciais"] = Path.GetFullPath(Path.Combine(pastaConfig, chaveGoogle));
+        }
 
         Padrao(config, "ConnectionStrings:Default", $"Data Source={Path.Combine(raiz, Banco, "advocacia.db")}");
         Padrao(config, "Armazenamento:Pasta", Path.Combine(raiz, Arquivos));

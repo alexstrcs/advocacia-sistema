@@ -13,7 +13,8 @@ const ehAdmin = () => sessao?.perfil === "Administrador";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const data = (iso) => (iso ? new Date(iso.length === 10 ? iso + "T00:00" : iso).toLocaleDateString("pt-BR") : "");
 const dataHora = (iso) => (iso ? new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "");
-const hora = (iso) => iso.slice(11, 16);
+// Meia-noite = compromisso sem hora (prazo ou evento de dia inteiro do Google).
+const hora = (iso) => (iso.slice(11, 16) === "00:00" ? "dia todo" : iso.slice(11, 16));
 const tamanho = (b) => (b > 1048576 ? (b / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(b / 1024)) + " KB");
 const docFmt = (d) => !d ? "" : d.length === 11 ? d.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4")
   : d.length === 14 ? d.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5") : d;

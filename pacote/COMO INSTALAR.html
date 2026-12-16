@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Sistema PCP · Como instalar</title>
+<style>
+  body { font-family: "Segoe UI", Arial, sans-serif; color: #1d1d1d; max-width: 820px; margin: 32px auto; padding: 0 24px; line-height: 1.5; font-size: 15px; }
+  h1 { font-family: Georgia, serif; font-weight: 400; font-size: 28px; margin: 0 0 4px; }
+  h2 { font-family: Georgia, serif; font-weight: 400; font-size: 20px; margin: 28px 0 8px; padding-top: 12px; border-top: 1px solid #ddd; }
+  .sub { color: #666; margin-bottom: 20px; }
+  code, .arq { background: #f2f2f2; padding: 1px 6px; border-radius: 4px; font-family: Consolas, monospace; font-size: 13.5px; }
+  pre { background: #f2f2f2; padding: 10px 12px; border-radius: 6px; overflow-x: auto; font-size: 13.5px; }
+  .aviso { background: #fff6e0; border-left: 4px solid #e8a317; padding: 10px 14px; margin: 12px 0; }
+  .ok { background: #eef7ee; border-left: 4px solid #2f9e44; padding: 10px 14px; margin: 12px 0; }
+  ol li, ul li { margin: 4px 0; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; }
+  td { border: 1px solid #ddd; padding: 6px 10px; vertical-align: top; }
+  td:first-child { white-space: nowrap; font-weight: 600; }
+  @media print { body { margin: 0; font-size: 12.5px; } h2 { break-after: avoid; } .quebra { break-before: page; } }
+</style>
+</head>
+<body>
+
+<h1>Sistema PCP · Como instalar</h1>
+<div class="sub">Pereira | Camphorst | Pilatti – Advocacia e Consultoria Jurídica · Windows 10 ou 11 (64 bits). Não precisa instalar nada além disto.</div>
+
+<h2>1. Copiar e criar os atalhos</h2>
+<ol>
+  <li>Copie a pasta <b>Sistema PCP</b> inteira para <span class="arq">C:\Sistema PCP</span>.</li>
+  <li>Dentro dela, dê dois cliques em <b>Instalar atalhos.cmd</b>. Aparecem dois atalhos na área de trabalho (e no menu Iniciar):
+    <ul>
+      <li><b>Sistema PCP</b>: o sistema de verdade do escritório.</li>
+      <li><b>Sistema PCP - demonstração</b>: dados fictícios, para apresentar e treinar.</li>
+    </ul>
+  </li>
+</ol>
+<div class="aviso"><b>Não deixe a pasta</b> em Downloads, na Área de Trabalho sincronizada ou no OneDrive: a sincronização pode estragar o banco de dados.
+Se o Windows mostrar "O Windows protegeu o computador", clique em <b>Mais informações → Executar assim mesmo</b> (aparece quando a pasta veio de um zip baixado).</div>
+
+<h2>2. Demonstração</h2>
+<ol>
+  <li>Abra <b>Sistema PCP - demonstração</b>.</li>
+  <li>O e-mail e a senha estão em <span class="arq">escritorios\demo\LEIA-ME-DEMO.txt</span>.</li>
+  <li>Tudo ali é inventado e pode ser mexido. Para voltar ao começo, com as datas da semana atual, feche o sistema e dê dois cliques em <b>Recriar demonstração.cmd</b>.</li>
+</ol>
+
+<h2>3. Começar a usar de verdade</h2>
+<ol>
+  <li>Abra <b>Sistema PCP</b>. Na primeira vez aparece <b>Primeiro acesso</b>: quem vai administrar (um dos sócios) cria o próprio login e senha.</li>
+  <li>Em <b>Usuários</b>, cadastre cada pessoa (Advogado ou Secretaria) com uma senha provisória. No primeiro login ela mesma troca a senha.</li>
+  <li>Em <b>Equipe e mensagens</b>, confira os nomes que aparecem como responsáveis na agenda e nas tarefas.</li>
+</ol>
+<div class="ok">Os dados ficam só neste computador, na pasta <span class="arq">escritorios\pcp</span>. O sistema faz sozinho uma cópia do banco por dia em <span class="arq">escritorios\pcp\backups</span>. Cópia de segurança completa: copie a pasta <span class="arq">escritorios\pcp</span> para um HD externo ou pendrive.</div>
+
+<h2 class="quebra">4. Agentes de IA (Claude)</h2>
+<p>Os agentes (resumo de processo, redação de peças, revisão de contratos) usam a API do Claude, paga pelo uso. A conta deve ser do escritório.</p>
+<ol>
+  <li>Crie a conta em <b>console.anthropic.com</b> com o e-mail do escritório.</li>
+  <li>Em <b>Billing</b>, coloque créditos (para começar, US$ 10 bastam) e, em <b>Limits</b>, defina um limite de gasto por mês.</li>
+  <li>Em <b>API Keys → Create Key</b>, crie uma chave chamada <code>Sistema PCP</code> e copie.</li>
+  <li>Abra <span class="arq">escritorios\pcp\config\pcp.env</span> no Bloco de Notas e cole depois de <code>Claude__ApiKey=</code> (sem espaços). Para usar na demonstração também, cole a mesma chave em <span class="arq">escritorios\demo\config\demo.env</span>.</li>
+  <li>Feche e abra o sistema de novo.</li>
+</ol>
+<div class="aviso">A chave é uma senha: não mande por WhatsApp nem e-mail. Se vazar, apague no Console e crie outra.</div>
+
+<h2>5. Google Agenda (opcional)</h2>
+<p>Os compromissos do sistema vão para uma agenda do Google do escritório, e o que for marcado lá aparece no sistema. A equipe recebe os lembretes no celular.</p>
+<ol>
+  <li><b>Agenda:</b> em calendar.google.com, com a conta do escritório, crie a agenda <b>Escritório PCP</b> (Outros calendários → + → Criar nova agenda).</li>
+  <li><b>Google Cloud</b> (console.cloud.google.com, mesma conta; não precisa do teste gratuito nem de cartão):
+    <ul>
+      <li>Crie o projeto <b>PCP Agenda</b>.</li>
+      <li>Pesquise <b>Google Calendar API</b> e clique em <b>Ativar</b>.</li>
+      <li>Pesquise <b>Contas de serviço</b> → <b>Criar conta de serviço</b> com o nome <code>sistema-pcp</code> (sem papéis) → Concluir.</li>
+      <li>Na conta criada: <b>⋮ → Gerenciar chaves → Adicionar chave → Criar nova chave → JSON</b>.</li>
+      <li>Salve o arquivo baixado como <span class="arq">escritorios\pcp\config\google-agenda.json</span>.</li>
+    </ul>
+  </li>
+  <li><b>Compartilhar:</b> nas configurações da agenda Escritório PCP, em "Compartilhar com pessoas específicas", adicione o e-mail da conta de serviço (termina em <code>.iam.gserviceaccount.com</code>) com <b>Fazer alterações nos eventos</b>.</li>
+  <li>Na mesma página, em <b>Integrar agenda</b>, copie o <b>ID da agenda</b> e cole no <span class="arq">pcp.env</span> depois de <code>GoogleAgenda__CalendarioId=</code>.</li>
+  <li>Feche e abra o sistema. Em <b>Integrações</b>, clique em <b>Testar e sincronizar agora</b>.</li>
+</ol>
+
+<h2>6. Acesso pelo celular (opcional)</h2>
+<p>Usa o <b>Tailscale</b>, uma rede privada e criptografada: só os aparelhos do escritório enxergam o sistema. Tem plano gratuito para poucos usuários; confira o plano atual no site.</p>
+<ol>
+  <li>Instale o Tailscale (tailscale.com/download) neste computador e nos celulares, entrando com a <b>conta do escritório</b>.</li>
+  <li>No painel do Tailscale (login.tailscale.com → DNS), ligue <b>MagicDNS</b> e <b>HTTPS Certificates</b>.</li>
+  <li>Neste computador, num PowerShell, rode:
+<pre>tailscale serve --bg --https=443 http://127.0.0.1:5290</pre>
+    O comando mostra o endereço, algo como <code>https://nome-do-pc.xxxx.ts.net</code>.</li>
+  <li>No celular, abra esse endereço no navegador e use <b>Adicionar à tela inicial</b>: vira um app.</li>
+</ol>
+<div class="aviso">O celular só acessa enquanto este computador estiver ligado e com o sistema aberto. Para desligar o acesso: <code>tailscale serve --https=443 off</code>.</div>
+
+<h2>7. Onde fica cada coisa</h2>
+<table>
+  <tr><td>programa\</td><td>O sistema. Pode ser trocado por uma versão nova sem perder dados.</td></tr>
+  <tr><td>escritorios\pcp\</td><td>Tudo do escritório: banco, documentos, backups e configurações (<span class="arq">config\pcp.env</span>).</td></tr>
+  <tr><td>escritorios\demo\</td><td>A demonstração. Pode apagar quando não precisar mais.</td></tr>
+</table>
+<p><b>Nunca compartilhe</b> <span class="arq">pcp.env</span> nem <span class="arq">google-agenda.json</span>: eles têm as chaves do escritório.</p>
+
+</body>
+</html>

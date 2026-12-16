@@ -7,8 +7,12 @@ namespace Advocacia.Desktop;
 static class Program
 {
     [STAThread]
-    static void Main()
+    /// <param name="args">"--escritorio pasta" abre outra pasta de escritório só desta vez (ex.: a demonstração).</param>
+    static void Main(string[] args)
     {
+        var i = Array.FindIndex(args, a => a.Equals("--escritorio", StringComparison.OrdinalIgnoreCase));
+        var pastaPedida = i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+
         using var unico = new Mutex(true, @"Local\Advocacia.Desktop", out var primeiro);
         if (!primeiro)
         {
@@ -18,7 +22,7 @@ static class Program
         }
 
         ApplicationConfiguration.Initialize();
-        var config = Configuracao.Carregar();
+        var config = Configuracao.Carregar(pastaPedida);
         if (config is null) return;
         Application.Run(new JanelaPrincipal(config));
     }

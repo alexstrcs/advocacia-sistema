@@ -34,7 +34,7 @@ public sealed class ServidorLocal(Configuracao config) : IDisposable
         };
         psi.ArgumentList.Add($"--urls={Endereco.ToString().TrimEnd('/')}");
         psi.ArgumentList.Add($"--contentRoot={Path.GetDirectoryName(api)}");
-        psi.ArgumentList.Add($"--Escritorio:Pasta={config.PastaEscritorio}");
+        psi.ArgumentList.Add($"--Escritorio:Pasta={config.PastaAbsoluta}");
         if (mcp is not null) psi.ArgumentList.Add($"--Claude:McpExe={mcp}");
         psi.Environment["ASPNETCORE_ENVIRONMENT"] = "Production";
 

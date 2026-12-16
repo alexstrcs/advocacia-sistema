@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PCP">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
 </head>
 <body class="sem-sessao">
   <aside class="menu">
@@ -26,6 +26,7 @@
       <a href="#/agenda" data-secao="agenda">Agenda</a>
       <a href="#/tarefas" data-secao="tarefas">Tarefas</a>
       <a href="#/processos" data-secao="processos">Processos</a>
+      <a href="#/cobranca" data-secao="cobranca">Cobrança</a>
       <div class="grupo">Assistente IA</div>
       <a href="#/conversas" data-secao="conversas">Conversas</a>
       <a href="#/agentes" data-secao="agentes">Agentes</a>
@@ -56,10 +57,11 @@
   <div id="fundo-menu" class="fundo-menu"></div>
   <div id="aviso" class="aviso" hidden></div>
   <dialog id="dialogo"></dialog>
-  <script src="app.js?v=10"></script>
-  <script src="telas-escritorio.js?v=10"></script>
-  <script src="telas-ia.js?v=10"></script>
-  <script src="telas-acesso.js?v=10"></script>
+  <script src="app.js?v=11"></script>
+  <script src="telas-escritorio.js?v=11"></script>
+  <script src="telas-ia.js?v=11"></script>
+  <script src="telas-cobranca.js?v=11"></script>
+  <script src="telas-acesso.js?v=11"></script>
   <script>
     if (typeof iniciar === "function") iniciar();
     else document.getElementById("app").innerHTML =

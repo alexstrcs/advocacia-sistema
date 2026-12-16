@@ -277,6 +277,7 @@ async function telaCliente(id) {
       <h1 style="margin:0">${esc(c.nome)}</h1>
       <span class="espaco"></span>
       ${whats ? `<a class="botao whats" target="_blank" href="https://wa.me/${waNum(whats)}">📱 WhatsApp</a>` : ""}
+      <a class="botao sec" href="#/cobranca?cliente=${c.id}">Cobrança</a>
       <button class="sec" id="msg-btn">Copiar mensagem</button>
     </div>
     <p class="suave" style="margin-top:-6px">${[foneFmt(whats), docFmt(c.cpfCnpj), c.email].filter(Boolean).map(esc).join(" · ") || "Sem contato cadastrado"}</p>

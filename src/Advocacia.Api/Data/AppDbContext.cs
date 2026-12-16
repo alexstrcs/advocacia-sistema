@@ -23,6 +23,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
     public DbSet<Usuario> Usuarios => Set<Usuario>();
     public DbSet<UsoIa> UsosIa => Set<UsoIa>();
     public DbSet<PacoteIa> PacotesIa => Set<PacoteIa>();
+    public DbSet<Cobranca> Cobrancas => Set<Cobranca>();
+    public DbSet<Pagamento> Pagamentos => Set<Pagamento>();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -124,6 +126,23 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Mes).HasMaxLength(7);
             e.Property(x => x.ValorUsd).HasConversion<double>();
             e.HasIndex(x => x.Mes);
+        });
+
+        b.Entity<Cobranca>(e =>
+        {
+            e.Property(x => x.Descricao).HasMaxLength(300);
+            e.Property(x => x.ValorTotal).HasConversion<double>();
+            // Excluir o cliente não pode apagar o histórico de cobrança.
+            e.HasOne(x => x.Cliente).WithMany().HasForeignKey(x => x.ClienteId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(x => x.Processos).WithMany().UsingEntity("CobrancaProcesso");
+            e.HasMany(x => x.Pagamentos).WithOne().HasForeignKey(p => p.CobrancaId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        b.Entity<Pagamento>(e =>
+        {
+            e.Property(x => x.Valor).HasConversion<double>();
+            e.Property(x => x.Forma).HasMaxLength(40);
+            e.HasIndex(x => x.Data);
         });
 
         b.Entity<Conversa>(e =>

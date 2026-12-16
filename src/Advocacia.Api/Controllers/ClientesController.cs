@@ -78,6 +78,8 @@ public class ClientesController(AppDbContext db, TimeProvider relogio) : Control
         var c = await Carregar(id, ct);
         if (c.Processos.Count > 0)
             throw new RegraNegocioException("Cliente tem processos cadastrados. Exclua ou transfira os processos antes.");
+        if (await db.Cobrancas.AnyAsync(x => x.ClienteId == id, ct))
+            throw new RegraNegocioException("Cliente tem cobranças cadastradas. Exclua as cobranças antes.");
         db.Clientes.Remove(c);
         await db.SaveChangesAsync(ct);
         return NoContent();

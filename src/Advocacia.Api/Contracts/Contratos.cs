@@ -200,3 +200,38 @@ public record GoogleAgendaSituacao(
     bool Configurado, string? CalendarioId, string? EmailContaServico, int Pendentes, string? UltimoErro);
 
 public record TesteGoogleDto(string NomeAgenda, int Marcados, int Enviados, int Recebidos);
+
+// ---------- Cobranças ----------
+
+public record CobrancaRequest(
+    int ClienteId,
+    [Required, MaxLength(300)] string Descricao,
+    [Range(0.01, 100_000_000)] decimal ValorTotal,
+    [Range(1, 360)] int Parcelas = 1,
+    DateOnly? PrimeiroVencimento = null,
+    List<int>? ProcessoIds = null,
+    string? Observacoes = null);
+
+public record PagamentoRequest(
+    [Range(0.01, 100_000_000)] decimal Valor,
+    DateOnly? Data = null,
+    [MaxLength(40)] string? Forma = null,
+    [MaxLength(500)] string? Observacao = null);
+
+/// <param name="Situacao">EmDia, Atrasada ou Quitada.</param>
+public record CobrancaResumo(
+    int Id, int ClienteId, string ClienteNome, string Descricao, decimal ValorTotal, int Parcelas, decimal ValorParcela,
+    decimal Pago, decimal Saldo, int ParcelasPagas, int ParcelasAtrasadas, decimal ValorAtrasado,
+    DateOnly? ProximoVencimento, decimal? ProximoValor, string Situacao, List<string> Processos);
+
+public record CobrancaTotais(decimal AReceber, decimal Atrasado, decimal RecebidoNoMes, int Atrasadas);
+
+public record ListaCobrancas(List<CobrancaResumo> Itens, CobrancaTotais Totais);
+
+public record ProcessoCobranca(int Id, string Titulo, string? Numero);
+
+public record PagamentoDto(int Id, DateOnly Data, decimal Valor, string? Forma, string? Observacao, string? UsuarioNome);
+
+public record CobrancaDetalhe(
+    CobrancaResumo Resumo, DateOnly? PrimeiroVencimento, string? Observacoes,
+    List<ProcessoCobranca> Processos, List<Parcela> ListaParcelas, List<PagamentoDto> Pagamentos);

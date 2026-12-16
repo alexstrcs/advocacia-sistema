@@ -363,3 +363,4 @@ body[data-perfil="Secretaria"] [data-excluir-nota] { display: none; }
   .acesso { margin: 5vh 14px 0; }
   .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.etiqueta.atrasada { background: #fde8e8; color: #b42318; }

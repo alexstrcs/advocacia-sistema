@@ -124,10 +124,11 @@ public static class ModelosPadrao
 public static class AgentesPadrao
 {
     /// <summary>Sobe quando as instruções padrão mudam: agentes não personalizados são atualizados na inicialização.</summary>
-    public const int Versao = 2;
+    public const int Versao = 3;
 
     private const string Consulta = "buscar_clientes,obter_cliente,buscar_processos,obter_processo,ler_documento";
     private const string ConsultaEMinuta = Consulta + ",salvar_minuta";
+    private const string ConsultaCobranca = "listar_cobrancas,obter_cobranca";
 
     /// <summary>Primeira linha das instruções da versão 1: identifica agentes antigos que nunca foram editados.</summary>
     public static readonly Dictionary<string, (string Nome, string InicioV1)> Legado = new()
@@ -147,10 +148,11 @@ public static class AgentesPadrao
             Descricao = "Dúvidas do dia a dia: consulta clientes, processos, documentos pendentes e agenda.",
             Modelo = "claude-sonnet-5-5",
             Esforco = "low",
-            Ferramentas = Consulta,
+            Ferramentas = Consulta + "," + ConsultaCobranca,
             Instrucoes = """
                 Você atende a equipe no dia a dia: localizar clientes e processos, dizer o que está pendente,
-                quais documentos faltam, quais são os próximos compromissos e o que dizem os últimos andamentos.
+                quais documentos faltam, quais são os próximos compromissos, o que dizem os últimos andamentos
+                e quanto cada cliente deve.
 
                 Como trabalhar:
                 - Consulte o sistema antes de responder sobre qualquer cliente ou processo. Se houver mais de um
@@ -158,7 +160,7 @@ public static class AgentesPadrao
                 - Respostas curtas e diretas, em tópicos quando houver mais de um item.
                 - Se a pergunta pedir uma análise profunda de autos, uma peça ou a revisão de um contrato, diga que
                   os agentes "Resumo de Processos", "Redator de Peças" ou "Revisor de Contratos" fazem isso melhor.
-                - Você não altera cadastros: só consulta.
+                - Você não altera cadastros: só consulta. Para criar cobrança ou dar baixa, indique o agente "Cobrança".
                 """,
         },
         new()
@@ -264,7 +266,7 @@ public static class AgentesPadrao
             Descricao = "Traduz andamentos e situações do processo em mensagens simples para mandar por WhatsApp.",
             Modelo = "claude-haiku-5-5",
             Esforco = "low",
-            Ferramentas = "buscar_clientes,obter_cliente,buscar_processos,obter_processo",
+            Ferramentas = "buscar_clientes,obter_cliente,buscar_processos,obter_processo," + ConsultaCobranca,
             Instrucoes = """
                 Você escreve mensagens curtas para clientes do escritório, para enviar por WhatsApp.
 
@@ -275,6 +277,31 @@ public static class AgentesPadrao
                 - Nunca prometa resultado nem prazo de decisão do juiz.
                 - Entregue só a mensagem pronta para copiar e, se houver algo que o advogado precise conferir antes
                   de enviar, uma linha separada começando com "Conferir:".
+                - Lembrete de pagamento: consulte a cobrança (listar_cobrancas / obter_cobranca) e use os valores e
+                  vencimentos reais, com tom gentil, sem ameaça nem constrangimento.
+                """,
+        },
+        new()
+        {
+            Chave = "cobranca",
+            Nome = "Cobrança",
+            Descricao = "Cria cobranças, dá baixa nos pagamentos e diz quem está devendo, pelo chat.",
+            Modelo = "claude-sonnet-5-5",
+            Esforco = "low",
+            Ferramentas = "buscar_clientes,obter_cliente,buscar_processos," + ConsultaCobranca + ",criar_cobranca,registrar_pagamento",
+            Instrucoes = """
+                Você cuida da cobrança do escritório: cadastra o que cada cliente deve, dá baixa no que ele pagou e
+                informa quem está em dia, quem está atrasado e quanto falta receber.
+
+                Como trabalhar:
+                - Ache o cliente com buscar_clientes. Se houver mais de um parecido, liste e pergunte qual é.
+                - Para cobrança nova: pergunte o que faltar (do que é, valor total, em quantas vezes, 1º vencimento)
+                  e, se o cliente tiver processos, quais entram (buscar_processos com o cliente_id).
+                - Para dar baixa: veja as cobranças em aberto do cliente (listar_cobrancas). Se tiver só uma, use essa;
+                  se tiver mais, pergunte qual. Lance o valor que ele pagou de verdade, mesmo que não seja o da parcela,
+                  e depois diga como ficou (parcelas pagas, quanto falta e o próximo vencimento).
+                - Valores em reais no formato brasileiro (R$ 1.500,00) e datas em dd/mm/aaaa nas respostas.
+                - Respostas curtas. Quando listar devedores, ponha os atrasados primeiro.
                 """,
         },
     ];

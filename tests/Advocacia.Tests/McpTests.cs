@@ -47,7 +47,13 @@ public class McpTests(ApiFactory f) : IClassFixture<ApiFactory>
         var prompts = await mcp.ListPromptsAsync();
         Assert.Contains(prompts, p => p.Name == "redator");
         Assert.Contains(prompts, p => p.Name == "contratos");
-        Assert.Equal(6, prompts.Count);
+        Assert.Equal(7, prompts.Count);
+
+        var cobranca = await mcp.GetPromptAsync("cobranca", new Dictionary<string, object?> { ["pedido"] = "Quem está devendo?" });
+        Assert.Contains("Posso lançar?", Assert.IsType<TextContentBlock>(cobranca.Messages.Single().Content).Text);
+        var nomes = (await mcp.ListToolsAsync()).Select(t => t.Name).ToList();
+        Assert.Contains("criar_cobranca", nomes);
+        Assert.Contains("registrar_pagamento", nomes);
 
         var redator = await mcp.GetPromptAsync("redator", new Dictionary<string, object?> { ["pedido"] = "Faça uma notificação." });
         var instrucoes = Assert.IsType<TextContentBlock>(redator.Messages.Single().Content).Text;

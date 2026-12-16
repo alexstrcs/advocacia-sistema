@@ -13,6 +13,8 @@ public class WhatsAppRegrasTests
     [InlineData("sim, manda")]
     [InlineData("confirmo")]
     [InlineData("envia")]
+    [InlineData("Lança")]
+    [InlineData("pode lançar")]
     public void Confirmacoes_liberam(string texto) => Assert.True(WhatsAppRegras.EhConfirmacao(texto));
 
     [Theory]
@@ -23,5 +25,6 @@ public class WhatsAppRegrasTests
     [InlineData("manda uma mensagem para o William dizendo boa tarde e perguntando do processo")]
     [InlineData("escreve uma mensagem de boa tarde para o william")]
     [InlineData("sim, pode cancelar")]
+    [InlineData("lança 300 do João Silva")]
     public void Outros_pedidos_nao_liberam(string texto) => Assert.False(WhatsAppRegras.EhConfirmacao(texto));
 }

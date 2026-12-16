@@ -38,7 +38,7 @@ public static partial class WhatsAppRegras
     {
         var t = SemAcento(texto).ToLowerInvariant().Trim();
         if (t.Length == 0 || t.Length > 40 || Negacao().IsMatch(t)) return false;
-        return Confirmacao().IsMatch(t);
+        return Confirmacao().IsMatch(t) || SoUmaPalavra().IsMatch(t);
     }
 
     private static string SemAcento(string s)
@@ -54,4 +54,8 @@ public static partial class WhatsAppRegras
 
     [GeneratedRegex(@"^(ok|okay|sim|pode|manda|mande|envia|envie|enviar|confirmo|confirmado|confirma|isso|perfeito|certo)\b[\w\s,.!]*$")]
     private static partial Regex Confirmacao();
+
+    /// <summary>"Lança", "grava", "salva" só valem sozinhos ("lança 300 do João" é um pedido novo, não uma confirmação).</summary>
+    [GeneratedRegex(@"^(lanca|lance|grava|salva|cria|registra)[\s.!]*$")]
+    private static partial Regex SoUmaPalavra();
 }

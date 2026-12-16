@@ -70,6 +70,7 @@ static class AgentesMcp
 
             # Ferramentas
             Os dados do escritório estão no servidor MCP "advocacia". Neste papel, desse servidor use só: {ferramentas}.
+            {(AgenteService.GravaCobranca(a.Ferramentas) ? "\n" + FerramentasAgente.RegraGravacao : "")}
 
             {WhatsAppRegras.Texto}
             """;

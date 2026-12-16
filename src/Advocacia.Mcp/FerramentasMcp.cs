@@ -58,6 +58,55 @@ public class FerramentasMcp(IServiceScopeFactory escopos)
         CancellationToken ct) =>
         Executar("salvar_minuta", new() { ["processo_id"] = processo_id, ["titulo"] = titulo, ["conteudo"] = conteudo }, ct);
 
+    [McpServerTool(Name = "listar_cobrancas", ReadOnly = true)]
+    [Description("Lista as cobranças (quanto cada cliente deve, parcelas pagas, atrasos, próximo vencimento) e os totais a receber, em atraso e recebido no mês.")]
+    public Task<string> ListarCobrancas(
+        [Description("Só as deste cliente (opcional)")] int? cliente_id = null,
+        [Description("abertas (padrão), atrasadas, quitadas ou todas")] string? situacao = null,
+        CancellationToken ct = default)
+    {
+        var entrada = new Dictionary<string, object?>();
+        if (cliente_id is not null) entrada["cliente_id"] = cliente_id;
+        if (situacao is not null) entrada["situacao"] = situacao;
+        return Executar("listar_cobrancas", entrada, ct);
+    }
+
+    [McpServerTool(Name = "obter_cobranca", ReadOnly = true)]
+    [Description("Uma cobrança com cada parcela (vencimento, valor, quanto foi pago, situação), os pagamentos recebidos e os processos ligados.")]
+    public Task<string> ObterCobranca([Description("Id da cobrança")] int cobranca_id, CancellationToken ct) =>
+        Executar("obter_cobranca", new() { ["cobranca_id"] = cobranca_id }, ct);
+
+    [McpServerTool(Name = "criar_cobranca", Destructive = false)]
+    [Description("Cria uma cobrança para um cliente, dividida em parcelas iguais. Antes, mostre o resumo ao usuário e só chame depois que ele confirmar.")]
+    public Task<string> CriarCobranca(
+        [Description("Id do cliente")] int cliente_id,
+        [Description("Do que é, ex.: 'Honorários da ação de aposentadoria'")] string descricao,
+        [Description("Valor total em reais, ex.: 3000.00")] decimal valor_total,
+        [Description("Em quantas vezes (1 = à vista)")] int parcelas = 1,
+        [Description("Vencimento da 1ª parcela, AAAA-MM-DD (opcional)")] string? primeiro_vencimento = null,
+        [Description("Ids dos processos do cliente ligados à cobrança (opcional)")] int[]? processo_ids = null,
+        [Description("Observações (opcional)")] string? observacoes = null,
+        CancellationToken ct = default) =>
+        Executar("criar_cobranca", new()
+        {
+            ["cliente_id"] = cliente_id, ["descricao"] = descricao, ["valor_total"] = valor_total, ["parcelas"] = parcelas,
+            ["primeiro_vencimento"] = primeiro_vencimento, ["processo_ids"] = processo_ids ?? [], ["observacoes"] = observacoes,
+        }, ct);
+
+    [McpServerTool(Name = "registrar_pagamento", Destructive = false)]
+    [Description("Dá baixa num pagamento pelo valor que entrou de fato (pode ser mais ou menos que a parcela). Antes, mostre o resumo ao usuário e só chame depois que ele confirmar.")]
+    public Task<string> RegistrarPagamento(
+        [Description("Id da cobrança")] int cobranca_id,
+        [Description("Valor pago em reais, ex.: 350.00")] decimal valor,
+        [Description("Data do pagamento, AAAA-MM-DD (opcional; padrão hoje)")] string? data = null,
+        [Description("Pix, Dinheiro, Transferência, Boleto, Cartão, Depósito ou Outra (opcional)")] string? forma = null,
+        [Description("Observação (opcional)")] string? observacao = null,
+        CancellationToken ct = default) =>
+        Executar("registrar_pagamento", new()
+        {
+            ["cobranca_id"] = cobranca_id, ["valor"] = valor, ["data"] = data, ["forma"] = forma, ["observacao"] = observacao,
+        }, ct);
+
     [McpServerTool(Name = "listar_agentes", ReadOnly = true)]
     [Description("Lista os agentes do escritório (os mesmos do site), com o que cada um faz.")]
     public async Task<string> ListarAgentes(CancellationToken ct)

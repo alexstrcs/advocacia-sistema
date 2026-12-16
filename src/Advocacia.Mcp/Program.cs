@@ -30,6 +30,7 @@ static class ServidorMcp
         builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(ClaudeOptions.Secao));
         builder.Services.AddSingleton<IClaudeGateway, ClaudeGateway>();
         builder.Services.AddScoped<DocumentosClaude>();
+        builder.Services.AddScoped<CobrancaService>();
         builder.Services.AddScoped<FerramentasAgente>();
         builder.Services.AddScoped<LeitorDocumentos>();
 

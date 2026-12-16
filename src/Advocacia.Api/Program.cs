@@ -30,6 +30,7 @@ builder.Services.Configure<ClaudeOptions>(builder.Configuration.GetSection(Claud
 builder.Services.AddSingleton<IClaudeGateway, ClaudeGateway>();
 builder.Services.AddSingleton<ClaudeCodeLocal>();
 builder.Services.AddScoped<DocumentosClaude>();
+builder.Services.AddScoped<CobrancaService>();
 builder.Services.AddScoped<FerramentasAgente>();
 builder.Services.AddScoped<AgenteService>();
 builder.Services.Configure<PlanoIaOptions>(builder.Configuration.GetSection(PlanoIaOptions.Secao));

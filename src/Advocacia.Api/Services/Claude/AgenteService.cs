@@ -51,7 +51,8 @@ public class AgenteService(
             AgenteId = agente.Id,
             ProcessoId = processo?.Id,
             Titulo = string.IsNullOrWhiteSpace(req.Titulo) ? $"{agente.Nome}{(processo is null ? "" : $" · {processo.Titulo}")}" : req.Titulo.Trim(),
-            InstrucoesSistema = $"{RegrasGerais}\n\n{SobreEscritorio()}\n\n# Sua função: {agente.Nome}\n\n{agente.Instrucoes}",
+            InstrucoesSistema = $"{RegrasGerais}\n\n{SobreEscritorio()}\n\n# Sua função: {agente.Nome}\n\n{agente.Instrucoes}" +
+                                (GravaCobranca(agente.Ferramentas) ? "\n\n" + FerramentasAgente.RegraGravacao : ""),
             Modelo = agente.Modelo,
             Esforco = agente.Esforco,
             Ferramentas = agente.Ferramentas,
@@ -94,6 +95,8 @@ public class AgenteService(
         blocosUsuario.Add(Blocos.Texto(req.Texto));
 
         var novas = new List<Mensagem> { NovaMensagem(conversa, "user", blocosUsuario, req.Texto) };
+        // Criar cobrança e dar baixa só na resposta em que o usuário confirmou o resumo proposto.
+        var confirmou = Confirmou(req.Texto, janela.Count > 0 || conversa.Resumo is not null);
 
         // 2. Loop: chama o modelo, executa ferramentas, devolve os resultados, até ele terminar.
         var ferramentasUsadas = new List<string>();
@@ -146,9 +149,11 @@ public class AgenteService(
                 {
                     ferramentasUsadas.Add(uso.Name);
                     log.LogInformation("Conversa {Conversa}: ferramenta {Ferramenta}", conversa.Id, uso.Name);
-                    var r = Liberada(conversa, uso.Name)
-                        ? await ferramentas.ExecutarAsync(uso.Name, uso.Input, ct)
-                        : new ResultadoFerramenta([Blocos.Texto($"A ferramenta {uso.Name} não está liberada para este agente.")], true);
+                    var r = !Liberada(conversa, uso.Name)
+                        ? new ResultadoFerramenta([Blocos.Texto($"A ferramenta {uso.Name} não está liberada para este agente.")], true)
+                        : FerramentasAgente.Gravacao.Contains(uso.Name) && !confirmou
+                            ? new ResultadoFerramenta([Blocos.Texto(GravacaoBloqueada)], true)
+                            : await ferramentas.ExecutarAsync(uso.Name, uso.Input, ct);
                     resultados.Add(Blocos.ResultadoFerramenta(uso.ID, r.Conteudo, r.Erro));
                 }
                 novas.Add(NovaMensagem(conversa, "user", resultados, null));
@@ -243,6 +248,17 @@ public class AgenteService(
         var sistema = conversa.InstrucoesSistema +
                       "\n\n# Ferramentas\nOs dados do escritório estão no servidor MCP \"advocacia\". Use só as ferramentas dele que estiverem disponíveis.";
 
+        // Criar cobrança e dar baixa: fora da lista (negadas de verdade) até o usuário confirmar o resumo.
+        if (liberadas.Intersect(FerramentasAgente.Gravacao).Any())
+        {
+            var confirmou = Confirmou(req.Texto, janela.Count > 0 || conversa.Resumo is not null);
+            if (!confirmou) liberadas.RemoveAll(FerramentasAgente.Gravacao.Contains);
+            if (!sistema.Contains(FerramentasAgente.RegraGravacao)) sistema += "\n\n" + FerramentasAgente.RegraGravacao;
+            sistema += "\n" + (confirmou
+                ? "- O usuário acabou de confirmar: grave exatamente o que você propôs na última resposta, uma vez só, e diga o que foi gravado."
+                : "- Nesta resposta criar_cobranca e registrar_pagamento estão bloqueadas: mostre o resumo e pergunte \"Posso lançar?\".");
+        }
+
         // WhatsApp (app WhatsApp MCP aberto neste PC): leitura sempre; envio só quando esta mensagem é a confirmação do usuário.
         List<string> whatsApp = [];
         if (await claudeCode.WhatsAppDisponivelAsync(ct))
@@ -270,6 +286,16 @@ public class AgenteService(
         return new RespostaAgente(new MensagemDto(resposta.Id, "assistant", texto, resposta.CriadaEm),
             r.Ferramentas, r.Entrada, r.Saida, false);
     }
+
+    private const string GravacaoBloqueada =
+        "Gravação bloqueada: mostre ao usuário o resumo do que vai lançar e pergunte \"Posso lançar?\". Só dá para gravar na resposta em que ele confirmar.";
+
+    /// <summary>Confirmação curta ("ok", "pode lançar") a uma proposta anterior da conversa.</summary>
+    private static bool Confirmou(string texto, bool temHistorico) => temHistorico && WhatsAppRegras.EhConfirmacao(texto);
+
+    /// <summary>O agente tem criar_cobranca ou registrar_pagamento (null = todas as ferramentas).</summary>
+    public static bool GravaCobranca(string? ferramentas) =>
+        ferramentas is null || ferramentas.Split(',', StringSplitOptions.TrimEntries).Intersect(FerramentasAgente.Gravacao).Any();
 
     private static bool Liberada(Conversa c, string ferramenta) =>
         c.Ferramentas is null || c.Ferramentas.Split(',', StringSplitOptions.TrimEntries).Contains(ferramenta);

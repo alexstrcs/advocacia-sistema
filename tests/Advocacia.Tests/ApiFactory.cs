@@ -153,14 +153,24 @@ public class GoogleAgendaFalsa : IGoogleAgenda
     public bool Fora { get; set; }
     public string? EmailContaServico => "sistema@projeto.iam.gserviceaccount.com";
     public string? CalendarioId => "escritorio@group.calendar.google.com";
+    /// <summary>O que o sistema enviou.</summary>
     public Dictionary<string, EventoAgenda> Eventos { get; } = [];
+    /// <summary>Como os eventos estão "no Google": os testes mexem aqui para simular alguém usando o Google Agenda.</summary>
+    public Dictionary<string, Google.Apis.Calendar.v3.Data.Event> NoGoogle { get; } = [];
     private int _proximo;
 
     public Task<string> SalvarAsync(EventoAgenda evento, string? eventoId, CancellationToken ct)
     {
         if (Fora) throw new GoogleAgendaException("Google fora do ar");
-        var id = eventoId ?? $"evt{++_proximo}";
+        var id = eventoId is not null && NoGoogle.ContainsKey(eventoId) ? eventoId : $"evt{++_proximo}";
         Eventos[id] = evento;
+        var ev = GoogleAgenda.Montar(evento, 60);
+        ev.Id = id;
+        ev.Status = "confirmed";
+        // O Google devolve o horário com o fuso de Brasília.
+        if (ev.Start.DateTimeRaw is not null) ev.Start.DateTimeRaw += "-03:00";
+        if (ev.End.DateTimeRaw is not null) ev.End.DateTimeRaw += "-03:00";
+        NoGoogle[id] = ev;
         return Task.FromResult(id);
     }
 
@@ -168,9 +178,34 @@ public class GoogleAgendaFalsa : IGoogleAgenda
     {
         if (Fora) throw new GoogleAgendaException("Google fora do ar");
         Eventos.Remove(eventoId);
+        NoGoogle.Remove(eventoId);
         return Task.CompletedTask;
     }
 
     public Task<string> TestarAsync(CancellationToken ct) =>
         Fora ? throw new GoogleAgendaException("Google fora do ar") : Task.FromResult("Escritório");
+
+    public Task<List<EventoGoogle>> ListarAsync(DateTime de, DateTime ate, CancellationToken ct)
+    {
+        if (Fora) throw new GoogleAgendaException("Google fora do ar");
+        // Passa pelo mesmo formato do Google de verdade (dateTime com fuso, date para dia inteiro).
+        var json = Google.Apis.Json.NewtonsoftJsonSerializer.Instance;
+        return Task.FromResult(NoGoogle.Values
+            .Select(e => GoogleAgenda.Ler(json.Deserialize<Google.Apis.Calendar.v3.Data.Event>(json.Serialize(e))))
+            .OfType<EventoGoogle>()
+            .Where(e => e.Cancelado || (e.Inicio >= de && e.Inicio < ate))
+            .ToList());
+    }
+
+    /// <summary>Alguém marcou um evento direto no Google.</summary>
+    public string CriarNoGoogle(string titulo, string inicioComFuso, string? descricao = null, bool diaInteiro = false)
+    {
+        var id = $"gg{++_proximo}";
+        NoGoogle[id] = new Google.Apis.Calendar.v3.Data.Event
+        {
+            Id = id, Summary = titulo, Description = descricao, Status = "confirmed",
+            Start = diaInteiro ? new() { Date = inicioComFuso[..10] } : new() { DateTimeRaw = inicioComFuso },
+        };
+        return id;
+    }
 }

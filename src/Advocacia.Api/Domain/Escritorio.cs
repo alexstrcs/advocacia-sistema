@@ -60,6 +60,8 @@ public class Compromisso
     /// <summary>Falso quando a última alteração ainda não foi enviada ao Google Agenda.</summary>
     public bool GoogleSincronizado { get; set; }
     public string? GoogleErro { get; set; }
+    /// <summary>Marcado direto no Google Agenda e trazido para cá. Se apagarem lá, sai daqui também.</summary>
+    public bool CriadoNoGoogle { get; set; }
 }
 
 /// <summary>Evento que precisa ser apagado no Google Agenda (o compromisso já foi excluído aqui).</summary>

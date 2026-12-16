@@ -27,6 +27,10 @@ public record EventoAgenda(
     string Titulo, TipoCompromisso Tipo, DateTime Inicio, string? Local, string? Observacoes,
     string? ClienteNome, string? ResponsavelNome);
 
+/// <summary>Evento como está no Google. Inicio no horário de Brasília; dia inteiro = meia-noite.</summary>
+public record EventoGoogle(
+    string Id, bool Cancelado, string Titulo, DateTime Inicio, bool DiaInteiro, string? Local, string? Descricao);
+
 public interface IGoogleAgenda
 {
     bool Configurado { get; }
@@ -38,6 +42,8 @@ public interface IGoogleAgenda
     Task ExcluirAsync(string eventoId, CancellationToken ct);
     /// <summary>Confere o acesso e devolve o nome da agenda.</summary>
     Task<string> TestarAsync(CancellationToken ct);
+    /// <summary>Eventos da agenda que começam entre as datas, incluindo os apagados recentemente (Cancelado).</summary>
+    Task<List<EventoGoogle>> ListarAsync(DateTime de, DateTime ate, CancellationToken ct);
 }
 
 public class GoogleAgendaException(string mensagem, Exception? interna = null) : Exception(mensagem, interna);
@@ -99,17 +105,48 @@ public sealed class GoogleAgenda : IGoogleAgenda, IDisposable
     public Task<string> TestarAsync(CancellationToken ct) =>
         Chamar(async () => (await Servico.Calendars.Get(_opcoes.CalendarioId).ExecuteAsync(ct)).Summary);
 
+    public Task<List<EventoGoogle>> ListarAsync(DateTime de, DateTime ate, CancellationToken ct) => Chamar(async () =>
+    {
+        var lista = new List<EventoGoogle>();
+        string? pagina = null;
+        do
+        {
+            var pedido = Servico.Events.List(_opcoes.CalendarioId);
+            pedido.TimeMinDateTimeOffset = ParaUtc(de);
+            pedido.TimeMaxDateTimeOffset = ParaUtc(ate);
+            pedido.SingleEvents = true; // evento que se repete vem como uma ocorrência por data
+            pedido.ShowDeleted = true;
+            pedido.MaxResults = 250;
+            pedido.PageToken = pagina;
+            var r = await pedido.ExecuteAsync(ct);
+            lista.AddRange((r.Items ?? []).Select(Ler).OfType<EventoGoogle>());
+            pagina = r.NextPageToken;
+        } while (pagina is not null);
+        return lista;
+    });
+
+    // ---------- tradução sistema <-> Google ----------
+
+    private const string Rodape = "— Enviado pelo sistema do escritório.";
+    private static readonly TimeZoneInfo Brasilia = TimeZoneInfo.FindSystemTimeZoneById(Fuso);
+
+    private static string? Rotulo(TipoCompromisso tipo) => tipo switch
+    {
+        TipoCompromisso.Audiencia => "Audiência",
+        TipoCompromisso.Pericia => "Perícia",
+        TipoCompromisso.Reuniao => "Reunião",
+        TipoCompromisso.Retorno => "Retorno",
+        TipoCompromisso.Prazo => "Prazo",
+        _ => null,
+    };
+
+    /// <summary>Compromisso sem hora (meia-noite) ou prazo: evento de dia inteiro no Google.</summary>
+    public static bool DiaInteiro(TipoCompromisso tipo, DateTime inicio) =>
+        tipo == TipoCompromisso.Prazo || inicio.TimeOfDay == TimeSpan.Zero;
+
     public static Event Montar(EventoAgenda e, int duracaoMinutos)
     {
-        var rotulo = e.Tipo switch
-        {
-            TipoCompromisso.Audiencia => "Audiência",
-            TipoCompromisso.Pericia => "Perícia",
-            TipoCompromisso.Reuniao => "Reunião",
-            TipoCompromisso.Retorno => "Retorno",
-            TipoCompromisso.Prazo => "Prazo",
-            _ => null,
-        };
+        var rotulo = Rotulo(e.Tipo);
         var titulo = rotulo is null || e.Titulo.StartsWith(rotulo, StringComparison.OrdinalIgnoreCase) ? e.Titulo : $"{rotulo}: {e.Titulo}";
         if (e.ClienteNome is not null) titulo += $" · {e.ClienteNome}";
 
@@ -118,13 +155,13 @@ public sealed class GoogleAgenda : IGoogleAgenda, IDisposable
             e.ClienteNome is null ? null : $"Cliente: {e.ClienteNome}",
             e.ResponsavelNome is null ? null : $"Responsável: {e.ResponsavelNome}",
             e.Observacoes,
-            "— Enviado pelo sistema do escritório. Altere por lá: mudanças feitas aqui são sobrescritas.",
+            Rodape,
         }.Where(x => !string.IsNullOrWhiteSpace(x)));
 
         var evento = new Event { Summary = titulo, Location = e.Local, Description = descricao };
-        if (e.Tipo == TipoCompromisso.Prazo)
+        if (DiaInteiro(e.Tipo, e.Inicio))
         {
-            // Prazo vira evento de dia inteiro.
+            // Prazo (ou compromisso sem hora) vira evento de dia inteiro.
             evento.Start = new EventDateTime { Date = e.Inicio.ToString("yyyy-MM-dd") };
             evento.End = new EventDateTime { Date = e.Inicio.Date.AddDays(1).ToString("yyyy-MM-dd") };
         }
@@ -135,6 +172,71 @@ public sealed class GoogleAgenda : IGoogleAgenda, IDisposable
         }
         return evento;
     }
+
+    /// <summary>Evento do Google no formato do sistema; null se não der para ler a data.</summary>
+    public static EventoGoogle? Ler(Event ev)
+    {
+        if (ev.Id is null) return null;
+        var cancelado = ev.Status == "cancelled";
+        DateTime inicio;
+        bool diaInteiro;
+        if (ev.Start?.Date is { } dia && DateTime.TryParseExact(dia, "yyyy-MM-dd",
+                System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var d))
+        {
+            inicio = d.Date;
+            diaInteiro = true;
+        }
+        else if (ev.Start?.DateTimeDateTimeOffset is { } quando)
+        {
+            inicio = DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(quando, Brasilia).DateTime, DateTimeKind.Unspecified);
+            diaInteiro = false;
+        }
+        else if (cancelado)
+        {
+            inicio = default; // apagado: o Google às vezes manda só o id
+            diaInteiro = false;
+        }
+        else return null;
+
+        return new EventoGoogle(ev.Id, cancelado, (ev.Summary ?? "").Trim(), inicio, diaInteiro,
+            string.IsNullOrWhiteSpace(ev.Location) ? null : ev.Location.Trim(), ev.Description);
+    }
+
+    /// <summary>Título sem o que o sistema acrescenta ao enviar ("Audiência: " e " · Cliente").</summary>
+    public static string TituloLimpo(string titulo, TipoCompromisso tipo, string? clienteNome)
+    {
+        var t = titulo.Trim();
+        if (clienteNome is not null && t.EndsWith($" · {clienteNome}", StringComparison.Ordinal))
+            t = t[..^($" · {clienteNome}".Length)].TrimEnd();
+        if (Rotulo(tipo) is { } rotulo && t.StartsWith($"{rotulo}: ", StringComparison.OrdinalIgnoreCase))
+            t = t[(rotulo.Length + 2)..].TrimStart();
+        return t.Length == 0 ? "(sem título)" : t;
+    }
+
+    /// <summary>Observações sem as linhas que o sistema acrescenta (cliente, responsável e o aviso do rodapé).</summary>
+    public static string? ObservacoesLimpas(string? descricao)
+    {
+        if (string.IsNullOrWhiteSpace(descricao)) return null;
+        // O Google devolve em HTML o que foi escrito no app dele.
+        var texto = System.Text.RegularExpressions.Regex.Replace(descricao.Replace("\r\n", "\n"), "<br ?/?>", "\n");
+        texto = System.Net.WebUtility.HtmlDecode(System.Text.RegularExpressions.Regex.Replace(texto, "<[^>]+>", ""));
+        var linhas = texto.Split('\n').ToList();
+        if (CriadoPeloSistema(texto))
+        {
+            if (linhas.Count > 0 && linhas[0].StartsWith("Cliente: ", StringComparison.Ordinal)) linhas.RemoveAt(0);
+            if (linhas.Count > 0 && linhas[0].StartsWith("Responsável: ", StringComparison.Ordinal)) linhas.RemoveAt(0);
+            linhas.RemoveAll(l => l.TrimStart().StartsWith(Rodape, StringComparison.Ordinal));
+        }
+        var limpo = string.Join("\n", linhas).Trim();
+        return limpo.Length == 0 ? null : limpo;
+    }
+
+    /// <summary>O evento foi criado pelo sistema (tem o rodapé)?</summary>
+    public static bool CriadoPeloSistema(string? descricao) =>
+        descricao?.Contains(Rodape, StringComparison.Ordinal) == true;
+
+    private static DateTimeOffset ParaUtc(DateTime brasilia) =>
+        new(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(brasilia, DateTimeKind.Unspecified), Brasilia), TimeSpan.Zero);
 
     private CalendarService Servico => _servico.Value;
 

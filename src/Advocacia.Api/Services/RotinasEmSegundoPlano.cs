@@ -20,7 +20,12 @@ public class RotinasEmSegundoPlano(
         while (!ct.IsCancellationRequested)
         {
             await Rodar("Backup", async s => await s.GetRequiredService<BackupBanco>().FazerSeAindaNaoFezHojeAsync(ct));
-            await Rodar("Google Agenda", async s => await s.GetRequiredService<SincronizacaoAgenda>().EnviarPendentesAsync(ct));
+            await Rodar("Google Agenda", async s =>
+            {
+                var agenda = s.GetRequiredService<SincronizacaoAgenda>();
+                await agenda.EnviarPendentesAsync(ct);
+                await agenda.ReceberAsync(ct); // o que foi marcado ou mudado direto no Google
+            });
             if (datajud.Value.ConsultaAutomatica)
                 await Rodar("DataJud", async s =>
                 {

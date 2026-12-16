@@ -90,6 +90,7 @@ rota(/^#\/inicio$/, async () => {
     aviso("Tarefa concluída.");
     el.closest("li").style.opacity = .4;
   }));
+  trazerDoGoogle();
 });
 
 function itemAgenda(c, comDia = false) {
@@ -455,7 +456,16 @@ rota(/^#\/agenda$/, async () => {
   document.getElementById("novo").onclick = () => editarCompromisso(null, () => rotear());
   app.querySelectorAll("[data-compromisso]").forEach((el) => (el.onclick = (e) => { e.stopPropagation(); editarCompromisso(+el.dataset.compromisso, () => rotear()); }));
   app.querySelectorAll("[data-dia]").forEach((el) => (el.onclick = () => editarCompromisso(null, () => rotear(), { inicio: el.dataset.dia + "T09:00" })));
+  trazerDoGoogle();
 });
+
+/** Busca no Google o que foi marcado direto lá; se mudou algo e a pessoa continua na mesma tela, redesenha. */
+function trazerDoGoogle() {
+  const tela = location.hash;
+  api("/api/agenda/sincronizar", { method: "POST" })
+    .then((n) => { if (n > 0 && location.hash === tela && !dialogo.open) rotear(); })
+    .catch(() => {});
+}
 
 async function editarCompromisso(id, depois, padrao = {}) {
   const [c, membros] = await Promise.all([
@@ -642,7 +652,8 @@ rota(/^#\/integracoes$/, async () => {
         <h2>Google Agenda <span class="etiqueta ${g.configurado ? "ligada" : ""}">${g.configurado ? "ligado" : "não configurado"}</span></h2>
         ${g.configurado ? `
           <p>Cada compromisso criado, alterado ou excluído aqui vai na hora para a agenda do escritório no Google.
-            Quem assinar essa agenda no celular recebe os lembretes do próprio Google.</p>
+            E o que for marcado ou mudado direto nessa agenda do Google também aparece aqui (ao abrir a Agenda ou o Início,
+            e sozinho a cada 10 minutos). Quem assinar essa agenda no celular recebe os lembretes do próprio Google.</p>
           <ul class="lista-simples">
             <li><span style="flex:1">Agenda</span><span class="pequeno">${esc(g.calendarioId)}</span></li>
             <li><span style="flex:1">Conta de serviço</span><span class="pequeno">${esc(g.emailContaServico ?? "—")}</span></li>
@@ -650,8 +661,9 @@ rota(/^#\/integracoes$/, async () => {
           </ul>
           ${g.ultimoErro ? `<div class="alerta">${esc(g.ultimoErro)}</div>` : ""}
           <p class="suave pequeno">Se o Google estiver fora, o compromisso fica salvo aqui e é reenviado sozinho a cada 10 minutos.
-            Altere os compromissos sempre por aqui: mudanças feitas direto no Google são sobrescritas.</p>
-          <button id="enviar-google">Testar e enviar todos os compromissos</button>`
+            Evento marcado no Google entra aqui como "Outro", sem cliente: abra e complete o tipo e o cliente.
+            Se apagarem lá um compromisso que nasceu aqui, o sistema recria (para nenhum prazo sumir sem querer).</p>
+          <button id="enviar-google">Testar e sincronizar agora</button>`
         : `
           <p>Com o Google Agenda ligado, os compromissos aparecem numa agenda compartilhada do escritório e a equipe recebe os lembretes no celular.</p>
           <ol class="passos">
@@ -676,11 +688,11 @@ dotnet user-secrets set "GoogleAgenda:CalendarioId" "id-da-agenda@group.calendar
     } catch (err) { aviso(err.message, true); e.target.disabled = false; e.target.textContent = "Consultar todos agora"; }
   };
   document.getElementById("enviar-google")?.addEventListener("click", async (e) => {
-    e.target.disabled = true; e.target.textContent = "Enviando…";
+    e.target.disabled = true; e.target.textContent = "Sincronizando…";
     try {
       const r = await api("/api/integracoes/google-agenda/enviar-todos", { method: "POST" });
-      aviso(`Conectado à agenda "${r.nomeAgenda}". ${r.enviados} de ${r.marcados} compromisso(s) enviados.`);
+      aviso(`Conectado à agenda "${r.nomeAgenda}". ${r.enviados} de ${r.marcados} compromisso(s) enviados; ${r.recebidos} vindo(s) do Google.`);
       rotear();
-    } catch (err) { aviso(err.message, true); e.target.disabled = false; e.target.textContent = "Testar e enviar todos os compromissos"; }
+    } catch (err) { aviso(err.message, true); e.target.disabled = false; e.target.textContent = "Testar e sincronizar agora"; }
   });
 });

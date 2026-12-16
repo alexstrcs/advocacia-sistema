@@ -53,6 +53,13 @@ builder.Services.AddHostedService<RotinasEmSegundoPlano>();
 
 var app = builder.Build();
 
+// Acesso pelo celular via Tailscale (tailscale serve): o proxy roda neste PC e avisa o IP de cada aparelho
+// e que a conexão é HTTPS. Só se confia em proxy local (127.0.0.1/::1, o padrão do ASP.NET).
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                       | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto,
+});
 app.UseExceptionHandler();
 
 if (app.Environment.IsDevelopment())

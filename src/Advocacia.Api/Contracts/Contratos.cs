@@ -199,4 +199,4 @@ public record DataJudSituacao(
 public record GoogleAgendaSituacao(
     bool Configurado, string? CalendarioId, string? EmailContaServico, int Pendentes, string? UltimoErro);
 
-public record TesteGoogleDto(string NomeAgenda, int Marcados, int Enviados);
+public record TesteGoogleDto(string NomeAgenda, int Marcados, int Enviados, int Recebidos);

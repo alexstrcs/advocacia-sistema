@@ -154,6 +154,103 @@ public class IntegracoesTests(ApiFactory f) : IClassFixture<ApiFactory>
     }
 
     [Fact]
+    public async Task O_que_foi_feito_direto_no_google_agenda_aparece_no_sistema()
+    {
+        f.Google.Configurado = true;
+        var dia = DateTime.UtcNow.AddHours(-3).Date.AddDays(5);
+        var d = dia.ToString("yyyy-MM-dd");
+        try
+        {
+            // Compromisso criado aqui (com cliente e título que já começa com o tipo).
+            var cliente = await Enviar<ClienteDetalhe>(HttpMethod.Post, "/api/clientes", new { nome = "TESTE QA Google Volta" });
+            var daqui = await Enviar<CompromissoDto>(HttpMethod.Post, "/api/agenda",
+                new { titulo = "Audiência: instrução", tipo = "Audiencia", inicio = $"{d}T14:00:00", clienteId = cliente.Id, observacoes = "Levar testemunhas" });
+            var prazo = await Enviar<CompromissoDto>(HttpMethod.Post, "/api/agenda",
+                new { titulo = "TESTE QA prazo", tipo = "Prazo", inicio = $"{d}T00:00:00" });
+            var idDaqui = f.Google.Eventos.Single(e => e.Value.Titulo == "Audiência: instrução").Key;
+            var idPrazo = f.Google.Eventos.Single(e => e.Value.Titulo == "TESTE QA prazo").Key;
+
+            // Nada mudou no Google: nada muda aqui (sem ida e volta infinita).
+            var nada = await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos");
+            Assert.Equal(0, nada.Recebidos);
+            Assert.Equal(0, await Enviar<int>(HttpMethod.Post, "/api/agenda/sincronizar"));
+
+            // Alguém marca um evento direto no Google e outro de dia inteiro.
+            var novo = f.Google.CriarNoGoogle("TESTE QA reunião marcada no celular", $"{d}T10:30:00-03:00", "Trazer RG");
+            f.Google.CriarNoGoogle("TESTE QA dia inteiro", $"{d}T00:00:00-03:00", diaInteiro: true);
+            // E muda a hora e o local do compromisso daqui, e muda a data do prazo.
+            f.Google.NoGoogle[idDaqui].Start.DateTimeRaw = $"{d}T16:00:00-03:00";
+            f.Google.NoGoogle[idDaqui].Location = "Fórum de Pato Branco";
+            f.Google.NoGoogle[idPrazo].Start.Date = dia.AddDays(1).ToString("yyyy-MM-dd");
+
+            var r = await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos");
+            Assert.Equal(4, r.Recebidos);
+
+            var semana = await Get<List<CompromissoDto>>($"/api/agenda?de={d}&ate={dia.AddDays(1):yyyy-MM-dd}");
+            var importado = Assert.Single(semana, c => c.Titulo == "TESTE QA reunião marcada no celular");
+            Assert.Equal(dia.AddHours(10.5), importado.Inicio);
+            Assert.Equal(TipoCompromisso.Outro, importado.Tipo);
+            Assert.Equal("Trazer RG", importado.Observacoes);
+            Assert.True(importado.NoGoogle);
+            Assert.Equal(dia, Assert.Single(semana, c => c.Titulo == "TESTE QA dia inteiro").Inicio);
+
+            var alterado = Assert.Single(semana, c => c.Id == daqui.Id);
+            Assert.Equal("Audiência: instrução", alterado.Titulo); // título não foi mexido
+            Assert.Equal(dia.AddHours(16), alterado.Inicio);
+            Assert.Equal("Fórum de Pato Branco", alterado.Local);
+            Assert.Equal("Levar testemunhas", alterado.Observacoes);
+            Assert.Equal(dia.AddDays(1), Assert.Single(semana, c => c.Id == prazo.Id).Inicio);
+
+            // Rodar de novo não duplica.
+            Assert.Equal(0, (await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos")).Recebidos);
+
+            // Editar aqui o importado manda para o mesmo evento do Google.
+            await Enviar<CompromissoDto>(HttpMethod.Put, $"/api/agenda/{importado.Id}",
+                new { titulo = "TESTE QA reunião marcada no celular", tipo = "Reuniao", inicio = $"{d}T11:00:00", clienteId = cliente.Id });
+            Assert.Equal("Reunião: TESTE QA reunião marcada no celular · TESTE QA Google Volta", f.Google.NoGoogle[novo].Summary);
+            Assert.Equal(0, (await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos")).Recebidos);
+
+            // Apagado no Google: o que nasceu lá sai daqui; o que nasceu aqui é recriado (prazo não some).
+            f.Google.NoGoogle[novo].Status = "cancelled";
+            f.Google.NoGoogle.Remove(idPrazo);
+            await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos");
+            var depois = await Get<List<CompromissoDto>>($"/api/agenda?de={d}&ate={dia.AddDays(1):yyyy-MM-dd}");
+            Assert.DoesNotContain(depois, c => c.Id == importado.Id);
+            var recriado = Assert.Single(depois, c => c.Id == prazo.Id);
+            await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos");
+            Assert.Contains(f.Google.NoGoogle.Values, e => e.Summary == "Prazo: TESTE QA prazo" && e.Status != "cancelled");
+
+            // Excluído aqui: não volta do Google.
+            foreach (var c in await Get<List<CompromissoDto>>($"/api/agenda?de={d}&ate={dia.AddDays(1):yyyy-MM-dd}"))
+                await Enviar<object>(HttpMethod.Delete, $"/api/agenda/{c.Id}");
+            Assert.Equal(0, (await Enviar<TesteGoogleDto>(HttpMethod.Post, "/api/integracoes/google-agenda/enviar-todos")).Recebidos);
+            Assert.Empty(await Get<List<CompromissoDto>>($"/api/agenda?de={d}&ate={dia.AddDays(1):yyyy-MM-dd}"));
+            await Enviar<object>(HttpMethod.Delete, $"/api/clientes/{cliente.Id}");
+        }
+        finally
+        {
+            f.Google.Configurado = false;
+            f.Google.NoGoogle.Clear();
+            f.Google.Eventos.Clear();
+        }
+    }
+
+    [Fact]
+    public void Leitura_do_google_desfaz_o_que_o_sistema_acrescenta()
+    {
+        var e = new Api.Services.GoogleAgenda.EventoAgenda("instrução", TipoCompromisso.Audiencia, new DateTime(2026, 12, 18, 14, 0, 0), "Fórum", "Levar\ntestemunhas", "Maria", "Ana");
+        var ev = Api.Services.GoogleAgenda.GoogleAgenda.Montar(e, 60);
+        Assert.Equal("instrução", Api.Services.GoogleAgenda.GoogleAgenda.TituloLimpo(ev.Summary, e.Tipo, "Maria"));
+        Assert.Equal("Levar\ntestemunhas", Api.Services.GoogleAgenda.GoogleAgenda.ObservacoesLimpas(ev.Description));
+        // Descrição escrita no app do Google vem em HTML.
+        Assert.Equal("linha 1\nlinha 2 & 3", Api.Services.GoogleAgenda.GoogleAgenda.ObservacoesLimpas("linha 1<br>linha 2 &amp; 3"));
+        Assert.Null(Api.Services.GoogleAgenda.GoogleAgenda.ObservacoesLimpas("  "));
+
+        var meiaNoite = Api.Services.GoogleAgenda.GoogleAgenda.Montar(e with { Tipo = TipoCompromisso.Reuniao, Inicio = new DateTime(2026, 12, 18) }, 60);
+        Assert.Equal("2026-12-18", meiaNoite.Start.Date);
+    }
+
+    [Fact]
     public void Prazo_vira_evento_de_dia_inteiro_e_titulo_leva_tipo_e_cliente()
     {
         var prazo = Api.Services.GoogleAgenda.GoogleAgenda.Montar(

@@ -36,7 +36,7 @@ public class IntegracoesController(
                 google.Configurado ? pendentes : 0, ultimoErro));
     }
 
-    /// <summary>Testa o acesso à agenda e envia todos os compromissos de hoje em diante.</summary>
+    /// <summary>Testa o acesso à agenda, envia os compromissos de hoje em diante e traz o que foi feito direto no Google.</summary>
     [Authorize(Roles = Perfis.Gestao)]
     [HttpPost("google-agenda/enviar-todos")]
     public async Task<TesteGoogleDto> EnviarTodos(CancellationToken ct)
@@ -47,8 +47,12 @@ public class IntegracoesController(
         try { nome = await google.TestarAsync(ct); }
         catch (GoogleAgendaException ex) { throw new RegraNegocioException(ex.Message); }
 
+        // Primeiro traz o que mudou no Google; senão o reenvio de tudo apagaria essas mudanças.
+        int recebidos;
+        try { recebidos = await sincronizacao.ReceberAsync(ct); }
+        catch (GoogleAgendaException ex) { throw new RegraNegocioException(ex.Message); }
         var marcados = await sincronizacao.MarcarFuturosAsync(ct);
         var enviados = await sincronizacao.EnviarPendentesAsync(ct);
-        return new TesteGoogleDto(nome, marcados, enviados);
+        return new TesteGoogleDto(nome, marcados, enviados, recebidos);
     }
 }

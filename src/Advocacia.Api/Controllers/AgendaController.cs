@@ -25,6 +25,27 @@ public class AgendaController(AppDbContext db, TimeProvider relogio, Sincronizac
         return await q.OrderBy(c => c.Inicio).Select(Dto).ToListAsync(ct);
     }
 
+    private static DateTime _ultimaBusca;
+    private static readonly SemaphoreSlim _buscando = new(1, 1);
+
+    /// <summary>
+    /// Traz agora o que foi marcado direto no Google (a tela de Agenda chama ao abrir). No máximo uma busca a cada 30 s;
+    /// devolve quantos compromissos mudaram (0 se o Google não está ligado ou não respondeu).
+    /// </summary>
+    [HttpPost("sincronizar")]
+    public async Task<int> Sincronizar(CancellationToken ct)
+    {
+        if (!google.Ligada || !await _buscando.WaitAsync(0, ct)) return 0;
+        try
+        {
+            if (DateTime.UtcNow - _ultimaBusca < TimeSpan.FromSeconds(30)) return 0;
+            _ultimaBusca = DateTime.UtcNow;
+            return await google.ReceberAsync(ct);
+        }
+        catch (GoogleAgendaException) { return 0; } // Google fora: a rotina de 10 minutos tenta de novo
+        finally { _buscando.Release(); }
+    }
+
     [HttpGet("{id:int}")]
     public async Task<CompromissoDto> Obter(int id, CancellationToken ct) =>
         await db.Compromissos.AsNoTracking().Where(c => c.Id == id).Select(Dto).FirstOrDefaultAsync(ct)

@@ -5,23 +5,26 @@
 // Processos
 // =====================================================================
 
+const TOM_PROCESSO = { Ativo: "ligada", AguardandoCliente: "falta", AguardandoParteContraria: "nova", Suspenso: "", Arquivado: "", Encerrado: "" };
+const etiquetaProcesso = (s) => `<span class="etiqueta sem-sinal ${TOM_PROCESSO[s] ?? ""}">${statusProcesso(s)}</span>`;
 
-const tabelaProcessos = (itens, comCliente = false, novidades = {}) => itens.length === 0
-  ? `<div class="cartao vazio">Nenhum processo.</div>`
-  : `<table><tr><th>Título</th><th>Número</th>${comCliente ? "<th>Cliente</th>" : ""}<th>Área</th><th>Status</th></tr>
-    ${itens.map((p) => `<tr class="link" onclick="location.hash='#/processos/${p.id}'">
-      <td>${esc(p.titulo)}${novidades[p.id] ? ` <span class="etiqueta nova">${novidades[p.id]} andamento${novidades[p.id] > 1 ? "s" : ""} novo${novidades[p.id] > 1 ? "s" : ""}</span>` : ""}</td><td>${esc(p.numero ?? "")}</td>${comCliente ? `<td>${esc(p.clienteNome)}</td>` : ""}
-      <td>${esc(p.area ?? "")}</td><td><span class="etiqueta">${statusProcesso(p.status)}</span></td></tr>`).join("")}</table>`;
+const tabelaProcessos = (itens, comCliente = false, novidades = {}, filtrando = false) => itens.length === 0
+  ? (filtrando ? telaVazia("processo", "Nada encontrado", "Tente outro pedaço do título, do número ou do nome do cliente.")
+    : telaVazia("processo", "Nenhum processo ainda", "Com o número do CNJ, os andamentos chegam sozinhos.", `<a class="botao" href="#/processos/novo">+ Novo processo</a>`))
+  : `<table><tr><th>Título</th><th>Número</th>${comCliente ? "<th>Cliente</th>" : ""}<th>Área</th><th>Situação</th></tr>
+    ${itens.map((p) => `<tr class="link" data-ir="#/processos/${p.id}">
+      <td><a class="forte" href="#/processos/${p.id}">${esc(p.titulo)}</a>${novidades[p.id] ? ` <span class="etiqueta nova">${novidades[p.id]} andamento${novidades[p.id] > 1 ? "s" : ""} novo${novidades[p.id] > 1 ? "s" : ""}</span>` : ""}</td><td>${esc(p.numero ?? "")}</td>${comCliente ? `<td>${esc(p.clienteNome)}</td>` : ""}
+      <td>${esc(p.area ?? "")}</td><td>${etiquetaProcesso(p.status)}</td></tr>`).join("")}</table>`;
 
 rota(/^#\/processos$/, async () => {
   app.innerHTML = `
-    <h1>Processos</h1>
+    <div class="titulo-tela"><div><h1>Processos</h1><p>Os andamentos são consultados sozinhos toda manhã no DataJud (CNJ).</p></div>
+      <a class="botao" href="#/processos/novo">+ Novo processo</a></div>
     <div class="barra">
-      <input id="busca" placeholder="Filtrar por título, número, parte ou cliente" size="40">
-      <select id="status">${opcoes(Object.entries(STATUS_PROCESSO), "", "Todos os status")}</select>
+      <input id="busca" type="search" placeholder="Filtrar por título, número, parte ou cliente" size="40">
+      <select id="status">${opcoes(Object.entries(STATUS_PROCESSO), "", "Todas as situações")}</select>
       <span class="espaco"></span>
       <button class="sec" id="atualizar-todos" title="Consulta no DataJud todos os processos em andamento">Buscar andamentos</button>
-      <button onclick="location.hash='#/processos/novo'">+ Novo processo</button>
     </div>
     <div id="lista"></div>`;
   const carregar = async () => {
@@ -31,8 +34,10 @@ rota(/^#\/processos$/, async () => {
       api("/api/andamentos/novos"),
     ]);
     const novidades = Object.fromEntries(novos.map((n) => [n.processoId, n.novas]));
-    document.getElementById("lista").innerHTML = tabelaProcessos(p.itens, true, novidades);
+    const lista = document.getElementById("lista");
+    if (lista) lista.innerHTML = tabelaProcessos(p.itens, true, novidades, !!(termo || status));
   };
+  ligarLinhas(document.getElementById("lista"));
   document.getElementById("atualizar-todos").onclick = async (e) => {
     e.target.disabled = true; e.target.textContent = "Consultando o DataJud (alguns minutos)…";
     try {
@@ -94,85 +99,131 @@ async function carregarAndamentos(id, dados = null, todos = false) {
 rota(/^#\/processos\/novo$/, () => telaProcesso(null));
 rota(/^#\/processos\/(\d+)$/, (id) => telaProcesso(+id));
 
+const formProcesso = async (p) => `
+  <label class="duplo">Título<input name="titulo" required value="${esc(p.titulo)}" placeholder="Ex.: Aposentadoria por invalidez, INSS" autofocus autocomplete="off"></label>
+  <label>Cliente${await campoCliente(p.clienteId, p.clienteNome, true)}</label>
+  <label>Número (CNJ)<input name="numero" value="${esc(p.numero)}" placeholder="0000000-00.0000.0.00.0000" data-mascara="cnj" inputmode="numeric"></label>
+  <label>Tribunal / Vara<input name="tribunal" value="${esc(p.tribunal)}"></label>
+  <label>Parte contrária<input name="parteContraria" value="${esc(p.parteContraria)}"></label>
+  <label>Área<select name="area">${opcoesLista(AREAS, p.area)}</select></label>
+  <label>Situação<select name="status">${opcoes(Object.entries(STATUS_PROCESSO), p.status)}</select></label>
+  <label class="largo">Observações<textarea name="observacoes" rows="3">${esc(p.observacoes)}</textarea></label>`;
+
 async function telaProcesso(id) {
-  const clientePre = parametro("cliente");
-  const [p, agentes, conversas] = await Promise.all([
-    id ? api(`/api/processos/${id}`) : Promise.resolve({ clienteId: clientePre ? +clientePre : null, status: "Ativo" }),
-    id ? api("/api/agentes") : Promise.resolve([]),
-    id ? api(`/api/conversas?processoId=${id}`) : Promise.resolve([]),
-  ]);
+  if (!id) {
+    const cliente = parametro("cliente");
+    app.innerHTML = `
+      <div class="titulo-tela"><div><h1>Novo processo</h1><p>Com o número do CNJ preenchido, os andamentos chegam sozinhos todo dia.</p></div></div>
+      <form class="cartao form" id="form">${await formProcesso({ clienteId: cliente ? +cliente : null, status: "Ativo" })}
+        <div class="acoes"><button>Salvar</button><button type="button" class="sec" onclick="history.back()">Cancelar</button></div></form>`;
+    const form = document.getElementById("form");
+    form.titulo.focus();
+    aoEnviar(form, async (corpo) => {
+      const salvo = await api("/api/processos", { method: "POST", body: corpo });
+      aviso("Processo salvo."); location.hash = `#/processos/${salvo.id}`;
+    });
+    return;
+  }
 
+  const [p, agentes, conversas] = await Promise.all([api(`/api/processos/${id}`), api("/api/agentes"), api(`/api/conversas?processoId=${id}`)]);
+  lembrarVisto("processos", id, p.titulo);
+  const dados = [["Área", p.area], ["Tribunal / Vara", p.tribunal], ["Parte contrária", p.parteContraria], ["Observações", p.observacoes]];
   app.innerHTML = `
-    <h1>${id ? esc(p.titulo) : "Novo processo"}</h1>
-    ${id ? `<p class="suave" style="margin-top:-12px">Cliente: <a href="#/clientes/${p.clienteId}">${esc(p.clienteNome)}</a></p>` : ""}
-    <form class="cartao form" id="form">
-      <label class="duplo">Título<input name="titulo" required value="${esc(p.titulo)}" placeholder="Ex.: Aposentadoria por invalidez – INSS"></label>
-      <label>Cliente<select name="clienteId" required data-num>${await opcoesClientes(p.clienteId)}</select></label>
-      <label>Número (CNJ)<input name="numero" value="${esc(p.numero)}" placeholder="0000000-00.0000.0.00.0000"></label>
-      <label>Área<select name="area">${opcoesLista(AREAS, p.area)}</select></label>
-      <label>Tribunal / Vara<input name="tribunal" value="${esc(p.tribunal)}"></label>
-      <label>Parte contrária<input name="parteContraria" value="${esc(p.parteContraria)}"></label>
-      <label>Status<select name="status">${opcoes(Object.entries(STATUS_PROCESSO), p.status)}</select></label>
-      <label class="largo">Observações<textarea name="observacoes" rows="3">${esc(p.observacoes)}</textarea></label>
-      <div class="acoes">
-        <button>Salvar</button>
-        <button type="button" class="sec" onclick="history.back()">Voltar</button>
-        ${id ? `<span style="flex:1"></span><button type="button" class="perigo" id="excluir">Excluir processo</button>` : ""}
+    <div class="cartao quem">
+      <span class="bola grande tom-processo">${icone("processo")}</span>
+      <div class="quem-texto"><h1>${esc(p.titulo)}</h1>
+        <div class="contatos"><a class="contato" href="#/clientes/${p.clienteId}">${icone("cliente")}${esc(p.clienteNome)}</a>
+          ${p.numero ? `<button type="button" class="contato" id="copiar-numero" title="Copiar o número">${icone("copiar")}${esc(p.numero)}</button>`
+            : `<button type="button" class="contato falta" data-editar>${icone("editar")}Preencher o número CNJ</button>`}</div></div>
+      <div class="barra" style="margin:0">
+        <select id="situacao-processo" aria-label="Situação do processo" title="Situação do processo">${opcoes(Object.entries(STATUS_PROCESSO), p.status)}</select>
+        <button class="sec" id="prazo-processo">${icone("prazo")}Prazo</button>
+        <button class="sec" data-editar>${icone("editar")}Editar</button>
       </div>
-    </form>
-    ${id ? `
-      <div id="andamentos"></div>
-      <h2>Assistente IA sobre este processo</h2>
-      <div class="cartao barra">
-        <select id="agente">${agentes.map((a) => `<option value="${a.id}">${esc(a.nome)}</option>`).join("")}</select>
-        <button id="conversar">Iniciar conversa</button>
-        ${conversas.length ? `<span class="espaco"></span><span class="pequeno">Conversas anteriores:
-          ${conversas.map((c) => `<a href="#/conversas/${c.id}">${esc(c.agenteNome)} (${data(c.criadaEm)})</a>`).join(", ")}</span>` : ""}
+    </div>
+    <div class="duas">
+      <div>
+        <div id="andamentos"></div>
+        <div class="cartao">
+          <h2>Documentos</h2>
+          <label class="soltar" id="soltar"><input type="file" id="arquivos" multiple accept=".pdf,.txt,.md">
+            ${icone("enviar")}<span><strong>Solte os arquivos aqui</strong> ou clique para escolher</span><small>PDF, TXT ou MD. O assistente consegue ler o que for enviado.</small></label>
+          ${p.documentos.length ? `<ul class="lista-simples docs">${p.documentos.map((d) => `<li>
+            <span class="tipo-doc${d.tipo === "Minuta" ? " minuta-ia" : ""}">${d.tipo === "Minuta" ? icone("ia") : icone("documento")}</span>
+            <a style="flex:1;min-width:0" ${d.tipo === "Minuta" ? `href="#/documentos/${d.id}"` : `href="/api/documentos/${d.id}/conteudo" target="_blank"`}>${esc(d.nome)}
+              <span class="suave pequeno bloco">${d.tipo === "Minuta" ? "Minuta da IA, revisar antes de usar" : tamanho(d.tamanho)} · ${dataHora(d.criadoEm)}</span></a>
+            <button class="perigo mini" data-excluir-doc="${d.id}" data-nome="${esc(d.nome)}">Excluir</button></li>`).join("")}</ul>` : ""}
+        </div>
       </div>
-
-      <h2>Documentos</h2>
-      <div class="barra">
-        <input type="file" id="arquivos" multiple accept=".pdf,.txt,.md">
-        <button class="sec" id="enviar">Enviar arquivos</button>
+      <div>
+        <div class="cartao">
+          <h2>Pergunte ao assistente</h2>
+          <p class="suave pequeno" style="margin-top:-6px">Ele já entra na conversa sabendo deste processo.</p>
+          <div class="agentes-lista">${agentes.map((a) => `<button type="button" class="sec" data-agente="${a.id}" title="${esc(a.descricao ?? "")}">${icone("ia")}${esc(a.nome)}</button>`).join("")}</div>
+          ${conversas.length ? `<h3 class="sub">Conversas anteriores</h3><ul class="lista-simples">${conversas.map((c) => `<li><a href="#/conversas/${c.id}" style="flex:1">${esc(c.agenteNome)}</a><span class="suave pequeno">${data(c.criadaEm)}</span></li>`).join("")}</ul>` : ""}
+        </div>
+        <div class="cartao">
+          <div class="barra" style="margin-bottom:6px"><h2 style="margin:0">Dados</h2><span class="espaco"></span><button class="sec mini" data-editar>Editar</button></div>
+          <dl class="dados">${dados.map(([r, v]) => `<dt>${r}</dt><dd>${v ? esc(v) : `<span class="suave">não informado</span>`}</dd>`).join("")}</dl>
+        </div>
       </div>
-      ${p.documentos.length === 0 ? `<div class="cartao vazio">Nenhum documento. Envie os PDFs do processo para o assistente poder ler.</div>`
-        : `<table><tr><th>Nome</th><th>Tipo</th><th>Tamanho</th><th>Enviado em</th><th></th></tr>
-          ${p.documentos.map((d) => `<tr>
-            <td>${d.tipo === "Minuta" ? `<a href="#/documentos/${d.id}">${esc(d.nome)}</a>` : `<a href="/api/documentos/${d.id}/conteudo" target="_blank">${esc(d.nome)}</a>`}</td>
-            <td><span class="etiqueta">${d.tipo === "Minuta" ? "Minuta (IA)" : "Arquivo"}</span></td>
-            <td>${tamanho(d.tamanho)}</td><td>${dataHora(d.criadoEm)}</td>
-            <td><button class="perigo mini" data-excluir-doc="${d.id}">Excluir</button></td></tr>`).join("")}</table>`}` : ""}`;
-
-  aoEnviar(document.getElementById("form"), async (corpo) => {
-    const salvo = await api(id ? `/api/processos/${id}` : "/api/processos", { method: id ? "PUT" : "POST", body: corpo });
-    aviso("Processo salvo.");
-    if (!id) location.hash = `#/processos/${salvo.id}`; else telaProcesso(id);
-  });
-  if (!id) return;
+    </div>`;
   carregarAndamentos(id);
 
-  document.getElementById("excluir").onclick = async () => {
-    if (!confirm("Excluir o processo e todos os documentos dele?")) return;
-    try { await api(`/api/processos/${id}`, { method: "DELETE" }); aviso("Processo excluído."); location.hash = "#/processos"; }
-    catch (err) { aviso(err.message, true); }
-  };
-  document.getElementById("conversar").onclick = async () => {
+  document.getElementById("copiar-numero")?.addEventListener("click", async () => { await navigator.clipboard.writeText(p.numero); aviso("Número copiado."); });
+  document.getElementById("prazo-processo").onclick = () => calcularPrazo({ titulo: `Prazo: ${p.titulo}`.slice(0, 200), clienteId: p.clienteId, clienteNome: p.clienteNome });
+  const sit = document.getElementById("situacao-processo");
+  let situacaoAtual = p.status;
+  const gravarSituacao = (status) => api(`/api/processos/${id}`, { method: "PUT", body: { ...p, status } }).then(() => { situacaoAtual = status; });
+  sit.onchange = async () => {
+    const antes = situacaoAtual;
     try {
-      const c = await api("/api/conversas", { method: "POST", body: { agenteId: +document.getElementById("agente").value, processoId: id } });
+      await gravarSituacao(sit.value);
+      aviso(`Situação: ${statusProcesso(sit.value).toLowerCase()}.`, false, async () => { await gravarSituacao(antes); if (sit.isConnected) sit.value = antes; });
+    } catch (err) { sit.value = antes; aviso(err.message, true); }
+  };
+  app.querySelectorAll("[data-editar]").forEach((b) => (b.onclick = async () => {
+    const d = abrirDialogo(`<h2>Editar processo</h2><form class="form">${await formProcesso({ ...p, status: situacaoAtual })}
+      <div class="acoes"><button>Salvar</button><button type="button" class="sec" data-fechar>Cancelar</button><span style="flex:1"></span>
+        <button type="button" class="perigo" id="excluir">Excluir processo</button></div></form>`);
+    aoEnviar(d.querySelector("form"), async (corpo) => {
+      await api(`/api/processos/${id}`, { method: "PUT", body: corpo });
+      d.close(); aviso("Processo salvo."); telaProcesso(id);
+    });
+    d.querySelector("#excluir").onclick = async () => {
+      if (!(await confirmarExclusao("este processo", "Todos os documentos dele também são apagados. Não dá para desfazer."))) return;
+      try { await api(`/api/processos/${id}`, { method: "DELETE" }); d.close(); _recentes = _recentes.filter((r) => r.tipo !== "processos" || r.id !== id); aviso("Processo excluído."); location.hash = "#/processos"; }
+      catch (err) { aviso(err.message, true); }
+    };
+  }));
+  app.querySelectorAll("[data-agente]").forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const c = await api("/api/conversas", { method: "POST", body: { agenteId: +b.dataset.agente, processoId: id } });
       location.hash = `#/conversas/${c.id}`;
-    } catch (err) { aviso(err.message, true); }
-  };
-  document.getElementById("enviar").onclick = async (e) => {
-    const arquivos = document.getElementById("arquivos").files;
-    if (!arquivos.length) return aviso("Escolha um ou mais arquivos.", true);
+    } catch (err) { b.disabled = false; aviso(err.message, true); }
+  }));
+
+  // documentos: escolheu ou soltou, já envia
+  const soltar = document.getElementById("soltar"), campo = document.getElementById("arquivos");
+  const enviar = async (arquivos) => {
+    const bons = [...arquivos].filter((f) => /\.(pdf|txt|md)$/i.test(f.name)), ruins = arquivos.length - bons.length;
+    if (ruins) aviso(`${plural(ruins, "arquivo ignorado", "arquivos ignorados")}: só PDF, TXT ou MD.`, true);
+    if (!bons.length) return;
     const fd = new FormData();
-    for (const f of arquivos) fd.append("arquivosEnviados", f);
-    e.target.disabled = true;
-    try { await api(`/api/processos/${id}/documentos`, { method: "POST", body: fd }); aviso("Documentos enviados."); telaProcesso(id); }
-    catch (err) { aviso(err.message, true); e.target.disabled = false; }
+    bons.forEach((f) => fd.append("arquivosEnviados", f));
+    soltar.classList.add("enviando"); campo.disabled = true;
+    soltar.querySelector("span").textContent = `Enviando ${plural(bons.length, "arquivo", "arquivos")}…`;
+    try { await api(`/api/processos/${id}/documentos`, { method: "POST", body: fd }); aviso(plural(bons.length, "documento enviado.", "documentos enviados.")); }
+    catch (err) { aviso(err.message, true); }
+    if (soltar.isConnected) telaProcesso(id);
   };
+  campo.onchange = () => enviar(campo.files);
+  soltar.ondragover = (e) => { e.preventDefault(); soltar.classList.add("alvo"); };
+  soltar.ondragleave = () => soltar.classList.remove("alvo");
+  soltar.ondrop = (e) => { e.preventDefault(); soltar.classList.remove("alvo"); if (!campo.disabled) enviar(e.dataTransfer.files); };
   app.querySelectorAll("[data-excluir-doc]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Excluir este documento?")) return;
+    if (!(await confirmarExclusao(b.dataset.nome))) return;
     try { await api(`/api/documentos/${b.dataset.excluirDoc}`, { method: "DELETE" }); telaProcesso(id); }
     catch (err) { aviso(err.message, true); }
   }));
@@ -201,11 +252,11 @@ rota(/^#\/documentos\/(\d+)$/, async (idTexto) => {
 rota(/^#\/agentes$/, async () => {
   const agentes = await api("/api/agentes?incluirInativos=true");
   app.innerHTML = `
-    <h1>Agentes</h1>
-    <div class="barra"><span class="suave">Cada agente é um assistente com instruções próprias. Ajuste as instruções ao jeito do escritório.</span>
-      <span class="espaco"></span>${ehAdmin() ? `<button onclick="location.hash='#/agentes/novo'">+ Novo agente</button>` : ""}</div>
+    <div class="titulo-tela"><div><h1>Agentes</h1><p>Cada agente é um assistente treinado para um tipo de trabalho. Escolha um e escreva como falaria com um colega.</p></div>
+      ${ehAdmin() ? `<button onclick="location.hash='#/agentes/novo'">+ Novo agente</button>` : ""}</div>
     <div class="agentes">${agentes.filter((a) => a.ativo || ehAdmin()).map((a) => `
       <div class="cartao">
+        <span class="bola tom-processo">${icone("ia")}</span>
         <strong>${esc(a.nome)} ${a.ativo ? "" : '<span class="etiqueta">inativo</span>'}</strong>
         <p>${esc(a.descricao ?? "")}</p>
         <div class="barra" style="margin:0">
@@ -259,11 +310,12 @@ async function telaAgente(id) {
 rota(/^#\/conversas$/, async () => {
   const conversas = await api("/api/conversas");
   app.innerHTML = `
-    <h1>Conversas</h1>
-    ${conversas.length === 0 ? `<div class="cartao vazio">Nenhuma conversa ainda. Comece pela tela de <a href="#/agentes">Agentes</a> ou de um processo.</div>`
+    <div class="titulo-tela"><div><h1>Conversas</h1><p>Tudo o que já foi perguntado aos agentes.</p></div><a class="botao" href="#/agentes">+ Nova conversa</a></div>
+    ${conversas.length === 0 ? telaVazia("ia", "Nenhuma conversa ainda", "Escolha um agente, ou abra um processo e pergunte por lá.", `<a class="botao" href="#/agentes">Ver os agentes</a>`)
       : `<table><tr><th>Título</th><th>Agente</th><th>Processo</th><th>Início</th></tr>
-        ${conversas.map((c) => `<tr class="link" onclick="location.hash='#/conversas/${c.id}'">
-          <td>${esc(c.titulo)}</td><td>${esc(c.agenteNome)}</td><td>${esc(c.processoTitulo ?? "—")}</td><td>${dataHora(c.criadaEm)}</td></tr>`).join("")}</table>`}`;
+        ${conversas.map((c) => `<tr class="link" data-ir="#/conversas/${c.id}">
+          <td><a class="forte" href="#/conversas/${c.id}">${esc(c.titulo)}</a></td><td>${esc(c.agenteNome)}</td><td>${esc(c.processoTitulo ?? "—")}</td><td>${dataHora(c.criadaEm)}</td></tr>`).join("")}</table>`}`;
+  ligarLinhas(app.querySelector("table") ?? app);
 });
 
 rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
@@ -315,6 +367,17 @@ rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
 
   if (c.mensagens.length === 0) adicionar("assistant", `Olá! Sou o agente **${c.agenteNome}**. Como posso ajudar?`);
   c.mensagens.forEach((m) => adicionar(m.papel, m.texto));
+  // Conversa nova: exemplos para começar com um clique.
+  if (c.mensagens.length === 0) {
+    const ideias = /cobran/i.test(c.agenteNome) ? ["Quem está com parcela atrasada?", "Quanto entra este mês?", "Quero lançar uma cobrança nova"]
+      : proc ? ["Resuma este processo em poucas linhas", "Quais são os próximos passos?", "Quais documentos ainda faltam?", "Explique o último andamento para eu passar ao cliente"]
+      : ["Quais processos estão ativos?", "Procure um cliente pelo nome", "Escreva uma mensagem para um cliente"];
+    const caixa = document.createElement("div");
+    caixa.className = "ideias";
+    caixa.innerHTML = ideias.map((t) => `<button type="button" class="chip">${esc(t)}</button>`).join("");
+    caixa.onclick = (e) => { const b = e.target.closest("button"); if (b) { texto.value = b.textContent; texto.focus(); } };
+    msgs.appendChild(caixa);
+  }
 
   var texto = document.getElementById("texto");
   const ultima = c.mensagens.at(-1);
@@ -331,7 +394,7 @@ rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
     botao.disabled = true;
     adicionar("user", conteudo + (anexos.length ? `\n📎 ${anexos.length} documento(s) anexado(s)` : ""));
     texto.value = "";
-    msgs.querySelectorAll(".confirmar").forEach((b) => b.remove());
+    msgs.querySelectorAll(".confirmar, .ideias").forEach((b) => b.remove());
     const pensando = document.createElement("div");
     pensando.className = "trabalhando";
     pensando.innerHTML = `<span class="pontos"><i></i><i></i><i></i></span> ${esc(c.agenteNome)} está trabalhando… <span class="pequeno">(documentos grandes podem levar alguns minutos)</span>`;
@@ -356,7 +419,7 @@ rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
     } finally { botao.disabled = false; }
   };
   document.getElementById("excluir").onclick = async () => {
-    if (!confirm("Excluir esta conversa?")) return;
+    if (!(await confirmarExclusao("esta conversa"))) return;
     await api(`/api/conversas/${id}`, { method: "DELETE" });
     location.hash = "#/conversas";
   };

@@ -159,7 +159,7 @@ function dialogoUsoIa() {
     <div class="barra" style="margin:12px 0 0"><span class="espaco"></span><button class="sec" data-fechar>Fechar</button></div>`);
   const b = d.querySelector("#contratar");
   if (b) b.onclick = async () => {
-    if (!confirm(`Contratar mais um pacote de IA para este mês por ${u.precoPacote}? O valor entra na próxima fatura do escritório.`)) return;
+    if (!(await confirmar(`Contratar mais um pacote de IA por ${u.precoPacote}?`, "Vale para este mês. O valor entra na próxima fatura do escritório.", { botao: "Contratar" }))) return;
     try {
       await api("/api/ia/pacotes", { method: "POST", body: { confirmo: true } });
       d.close(); aviso("Pacote adicional contratado."); atualizarIndicadorIa();
@@ -223,8 +223,8 @@ rota(/^#\/usuarios$/, async () => {
     corpo.acessoFinanceiro = form.acessoFinanceiro.checked;
     await api("/api/usuarios", { method: "POST", body: corpo });
     await equipe(true);
-    aviso(`Usuário cadastrado. Senha provisória: ${corpo.senhaProvisoria}`);
-    rotear();
+    await rotear();
+    mostrarSenha(corpo.nome, corpo.senhaProvisoria);
   });
 
   app.querySelectorAll("[data-editar]").forEach((b) => (b.onclick = () => {
@@ -256,14 +256,20 @@ rota(/^#\/usuarios$/, async () => {
   app.querySelectorAll("[data-senha]").forEach((b) => (b.onclick = async () => {
     const u = usuarios.find((x) => x.id === +b.dataset.senha);
     const senha = gerarSenhaProvisoria();
-    if (!confirm(`Definir uma senha provisória para ${u.nome}? A senha atual deixa de valer e as sessões dele(a) são encerradas.`)) return;
+    if (!(await confirmar(`Definir uma senha provisória para ${u.nome}?`, "A senha atual deixa de valer e as sessões abertas são encerradas.", { botao: "Definir senha" }))) return;
     try {
       await api(`/api/usuarios/${u.id}/redefinir-senha`, { method: "POST", body: { senhaProvisoria: senha } });
-      abrirDialogo(`<h2>Senha provisória</h2>
-        <p>Passe para ${esc(u.nome)}: <code class="senha">${esc(senha)}</code></p>
-        <p class="suave pequeno">No próximo acesso o sistema pede para criar uma senha nova.</p>
-        <div class="barra" style="margin:0"><span class="espaco"></span><button data-fechar>Ok</button></div>`);
-      rotear();
+      await rotear();
+      mostrarSenha(u.nome, senha);
     } catch (err) { aviso(err.message, true); }
   }));
 });
+
+/** A senha provisória fica na tela até a pessoa fechar: num aviso ela sumia antes de dar tempo de anotar. */
+function mostrarSenha(nome, senha) {
+  const d = abrirDialogo(`<h2>Senha provisória</h2>
+    <p>Passe para ${esc(nome)}: <code class="senha">${esc(senha)}</code></p>
+    <p class="suave pequeno">No próximo acesso o sistema pede para criar uma senha nova. Depois de fechar, ela não aparece mais.</p>
+    <div class="barra" style="margin:0"><button class="sec" id="copiar-senha">Copiar</button><span class="espaco"></span><button data-fechar>Já anotei</button></div>`);
+  d.querySelector("#copiar-senha").onclick = async () => { await navigator.clipboard.writeText(senha); aviso("Senha copiada."); };
+}

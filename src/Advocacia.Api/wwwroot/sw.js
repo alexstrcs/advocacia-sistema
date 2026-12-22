@@ -4,10 +4,10 @@
 // Dados (/api/...) nunca são guardados no aparelho: informação de cliente fica só no servidor.
 "use strict";
 
-const CACHE = "pcp-telas-v6";
+const CACHE = "pcp-telas-v7";
 const TELAS = [
-  "/", "/index.html", "/styles.css?v=13", "/app.js?v=13", "/telas-escritorio.js?v=13", "/telas-ia.js?v=13",
-  "/telas-acesso.js?v=13", "/telas-cobranca.js?v=13", "/img/logo.svg", "/manifest.json",
+  "/", "/index.html", "/styles.css?v=14", "/app.js?v=14", "/componentes.js?v=14", "/telas-escritorio.js?v=14", "/telas-ia.js?v=14",
+  "/telas-acesso.js?v=14", "/telas-cobranca.js?v=14", "/img/logo.svg", "/manifest.json",
 ];
 
 self.addEventListener("install", (e) => {

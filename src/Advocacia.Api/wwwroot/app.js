@@ -60,15 +60,16 @@ const opcoes = (lista, atual, vazio) =>
 
 const poucoMovimento = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-/** Aviso no canto: empilha, some sozinho (com a barrinha do tempo) e fecha no ×. */
-function aviso(msg, erro = false) {
+/** Aviso no canto: empilha, some sozinho (com a barrinha do tempo) e fecha no ×. desfazer = função para voltar atrás. */
+function aviso(msg, erro = false, desfazer = null) {
   const pilha = document.getElementById("aviso");
   pilha.hidden = false;
   const el = document.createElement("div");
   el.className = "toast" + (erro ? " erro" : "");
   el.setAttribute("role", erro ? "alert" : "status");
-  const tempo = erro ? 7000 : 3200;
+  const tempo = erro || desfazer ? 7000 : 3200;
   el.innerHTML = `<span class="icone">${erro ? "!" : "✓"}</span><span class="texto"></span>
+    ${desfazer ? '<button type="button" class="desfazer">Desfazer</button>' : ""}
     <button type="button" class="fechar-toast" aria-label="Fechar">×</button><i class="tempo" style="animation-duration:${tempo}ms"></i>`;
   el.querySelector(".texto").textContent = msg;
   const tirar = () => {
@@ -77,6 +78,10 @@ function aviso(msg, erro = false) {
     setTimeout(() => el.remove(), poucoMovimento() ? 0 : 220);
   };
   el.querySelector(".fechar-toast").onclick = tirar;
+  el.querySelector(".desfazer")?.addEventListener("click", async () => {
+    tirar();
+    try { await desfazer(); } catch (err) { aviso(err.message, true); }
+  });
   let t = setTimeout(tirar, tempo);
   el.onmouseenter = () => { clearTimeout(t); el.classList.add("parado"); };
   el.onmouseleave = () => { el.classList.remove("parado"); t = setTimeout(tirar, 1500); };
@@ -116,13 +121,28 @@ dialogo.close = (valor) => {
   clearTimeout(dialogo._t);
   dialogo._t = setTimeout(() => { dialogo.classList.remove("fechando"); _fecharDialogo(valor); }, 160);
 };
+// Esc ou clique fora: se a pessoa já digitou algo, pergunta antes de jogar fora.
+let _mexeu = false;
+dialogo.addEventListener("input", (e) => { if (e.target.closest("form")) _mexeu = true; });
+async function sairDoDialogo() {
+  if (_mexeu && !(await confirmar("Descartar o que você preencheu?", "As alterações desta janela ainda não foram salvas.", { botao: "Descartar", perigo: true, cancelar: "Continuar preenchendo" }))) return;
+  dialogo.close();
+}
+dialogo.addEventListener("cancel", (e) => { if (e.target !== dialogo) return; e.preventDefault(); sairDoDialogo(); });
+dialogo.addEventListener("mousedown", (e) => {
+  if (e.target !== dialogo) return;
+  const r = dialogo.getBoundingClientRect();
+  if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sairDoDialogo();
+});
 /** Abre um diálogo com o HTML dado; devolve o elemento para ligar os eventos. */
 function abrirDialogo(html) {
   clearTimeout(dialogo._t);
   dialogo.classList.remove("fechando");
   if (dialogo.open) _fecharDialogo();
   dialogo.innerHTML = html;
+  _mexeu = false;
   dialogo.showModal();
+  dialogo.scrollTop = 0;
   dialogo.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = () => dialogo.close()));
   return dialogo;
 }
@@ -153,7 +173,9 @@ async function chamarApi(url, opcoesFetch = {}) {
   let r;
   try { r = await fetch(url, init); }
   catch {
-    throw new Error("Sem conexão com o servidor. Confira se o sistema está rodando (dotnet run) e abra http://localhost:5210.");
+    const e = new Error("Sem conexão com o sistema. Espere alguns segundos e tente de novo; se continuar, feche e abra o app.");
+    e.semConexao = true;
+    throw e;
   }
   if (r.status === 204) return null;
   const corpo = r.headers.get("content-type")?.includes("json") ? await r.json() : await r.text();
@@ -271,8 +293,12 @@ const ESQUELETO = `<div class="esqueleto" style="width:240px;height:30px;margin-
 function cascata(raiz) {
   if (poucoMovimento()) return;
   const itens = raiz.querySelectorAll(".indicador, .cartao, .agentes > *, .coluna, .dia, table tr:not(:first-child)");
-  [...itens].slice(0, 40).forEach((el, i) => { el.style.setProperty("--i", i); el.classList.add("surge"); });
+  // Rápido de propósito: quem abre a mesma tela vinte vezes por dia não pode ficar esperando a animação.
+  [...itens].slice(0, 14).forEach((el, i) => { el.style.setProperty("--i", i); el.classList.add("surge"); });
 }
+
+// Arquivo solto fora da área certa: o navegador abriria o PDF por cima do sistema.
+for (const ev of ["dragover", "drop"]) window.addEventListener(ev, (e) => { if (e.dataTransfer?.types.includes("Files")) e.preventDefault(); });
 
 /** Efeitos de toque que valem para o sistema todo (ligados uma vez só). */
 function ligarEfeitos() {
@@ -289,7 +315,7 @@ function ligarEfeitos() {
   });
   // Luz que acompanha o mouse nos cartões clicáveis.
   document.addEventListener("pointermove", (e) => {
-    const c = e.target.closest?.("a.indicador, .agentes .cartao, .ficha");
+    const c = e.target.closest?.("a.indicador, .agentes .cartao, .ficha, .quem");
     if (!c) return;
     const r = c.getBoundingClientRect();
     c.style.setProperty("--mx", e.clientX - r.left + "px");
@@ -367,18 +393,27 @@ function pulsar(el) {
 
 const parametro = (nome) => new URLSearchParams(location.hash.split("?")[1] ?? "").get(nome);
 
+let _telaAtual = "";
 async function rotear() {
+  // Tela antiga que terminou de carregar depois da nova não pode mexer na posição nem na animação dela.
+  const vez = (rotear.vez = (rotear.vez ?? 0) + 1);
   const hash = location.hash || "#/inicio";
   const caminho = hash.split("?")[0];
   const secao = caminho.split("/")[1];
   if (secao === "cobranca" && !temFinanceiro()) { location.hash = "#/inicio"; return; }
-  document.querySelectorAll(".menu nav a").forEach((a) => a.classList.toggle("ativo", a.dataset.secao === secao));
+  document.querySelectorAll(".menu nav a").forEach((a) => {
+    a.classList.toggle("ativo", a.dataset.secao === secao);
+    if (a.dataset.secao === secao) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+  });
+  // Mesma tela sendo redesenhada (salvou, arrastou): sem animação de entrada e sem pular para o topo.
+  const mesma = _telaAtual === hash;
+  _telaAtual = hash;
   for (const [re, tela] of rotas) {
     const m = caminho.match(re);
     if (m) {
-      app.classList.remove("tela");
+      if (!mesma) app.classList.remove("tela");
       // Tela que demora: mostra o "esqueleto" em vez de deixar a anterior parada.
-      const esqueleto = setTimeout(() => (app.innerHTML = ESQUELETO), 180);
+      const esqueleto = mesma ? 0 : setTimeout(() => (app.innerHTML = ESQUELETO), 180);
       try { await tela(...m.slice(1)); }
       catch (e) {
         console.error(e);
@@ -386,6 +421,7 @@ async function rotear() {
           <button class="sec" onclick="rotear()">Tentar de novo</button></div>`;
       }
       clearTimeout(esqueleto);
+      if (mesma || vez !== rotear.vez) return;
       void app.offsetWidth;
       app.classList.add("tela"); // entrada suave de cada tela
       cascata(app);
@@ -404,13 +440,32 @@ function ligarPesquisaRapida() {
   let timer, ultima = "";
 
   const fechar = () => (caixa.hidden = true);
+  const semAcento = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  let acoes = [];
+  /** Ações ("nova tarefa") e telas ("agenda") que combinam com o que foi digitado; sem nada digitado, as mais usadas. */
+  const atalhos = (termo) => {
+    const palavras = semAcento(termo).split(/\s+/).filter(Boolean);
+    const combina = (texto) => palavras.every((p) => semAcento(texto).includes(p));
+    acoes = NOVOS().filter(([, rotulo, , extra]) => combina(rotulo + " " + (extra ?? "")));
+    const telas = [...document.querySelectorAll(".menu nav a:not([hidden])")].filter((a) => palavras.length && combina(a.textContent));
+    const vistos = palavras.length ? [] : _recentes;
+    return (vistos.length ? `<div class="grupo-busca">Vistos agora há pouco</div>${vistos.map((r) => `<a class="curto" href="#/${r.tipo}/${r.id}">${icone(r.tipo === "clientes" ? "cliente" : "processo")}${esc(r.nome)}</a>`).join("")}` : "")
+      + (acoes.length ? `<div class="grupo-busca">Criar</div>${acoes.map(([ico, rotulo], i) => `<a class="curto" href="#" data-acao="${i}">${icone(ico)}${rotulo}</a>`).join("")}` : "")
+      + (telas.length ? `<div class="grupo-busca">Abrir</div>${telas.map((a) => `<a class="curto" href="${a.getAttribute("href")}">${a.querySelector("svg").outerHTML.replace("<svg", '<svg class="ico"')}${esc(a.textContent.trim())}</a>`).join("")}` : "");
+  };
+  const mostrarAtalhosDaBusca = () => { ultima = ""; caixa.innerHTML = atalhos(""); caixa.hidden = false; };
+  /** Destaca no resultado o pedaço que a pessoa digitou. */
+  const destacar = (texto) => {
+    const i = semAcento(texto).indexOf(semAcento(ultima));
+    return i < 0 || semAcento(texto).length !== texto.length ? esc(texto) : esc(texto.slice(0, i)) + "<mark>" + esc(texto.slice(i, i + ultima.length)) + "</mark>" + esc(texto.slice(i + ultima.length));
+  };
   const renderizar = (r) => {
     const partes = [];
     if (r.clientes.length) {
       partes.push(`<div class="grupo-busca">Clientes</div>`);
       partes.push(...r.clientes.map((c) => `
         <a href="#/clientes/${c.id}">
-          <div class="nome">${esc(c.nome)}</div>
+          <div class="nome">${destacar(c.nome)}</div>
           <div class="detalhe">${[foneFmt(c.whatsApp || c.telefone), docFmt(c.cpfCnpj)].filter(Boolean).map(esc).join(" · ") || "sem telefone"}</div>
           ${c.processos.length ? `<div class="detalhe">Processos: ${c.processos.map((p) => esc(p.titulo + (p.numero ? ` (${p.numero})` : ""))).join("; ")}</div>` : ""}
           ${c.observacoes ? `<div class="detalhe">Obs.: ${esc(c.observacoes)}</div>` : ""}
@@ -421,7 +476,7 @@ function ligarPesquisaRapida() {
       partes.push(`<div class="grupo-busca">Atendimentos</div>`);
       partes.push(...r.atendimentos.map((a) => `
         <a href="#/atendimentos?abrir=${a.id}">
-          <div class="nome">${pontoStatus(a.status)}${esc(a.nome)}</div>
+          <div class="nome">${pontoStatus(a.status)}${destacar(a.nome)}</div>
           <div class="detalhe">${[STATUS_ATENDIMENTO[a.status].rotulo, a.area, foneFmt(a.telefone)].filter(Boolean).map(esc).join(" · ")}</div>
         </a>`));
     }
@@ -429,18 +484,18 @@ function ligarPesquisaRapida() {
       partes.push(`<div class="grupo-busca">Processos</div>`);
       partes.push(...r.processos.map((p) => `
         <a href="#/processos/${p.id}">
-          <div class="nome">${esc(p.titulo)}</div>
+          <div class="nome">${destacar(p.titulo)}</div>
           <div class="detalhe">${[p.numero, p.clienteNome].filter(Boolean).map(esc).join(" · ")}</div>
         </a>`));
     }
-    caixa.innerHTML = partes.length ? partes.join("") : `<div class="vazio">Nada encontrado para “${esc(ultima)}”.</div>`;
+    caixa.innerHTML = partes.join("") + atalhos(ultima) || `<div class="vazio">Nada encontrado para “${esc(ultima)}”.</div>`;
     caixa.hidden = false;
   };
 
   campo.oninput = () => {
     clearTimeout(timer);
     const termo = campo.value.trim();
-    if (termo.length < 2) return fechar();
+    if (termo.length < 2) return mostrarAtalhosDaBusca();
     timer = setTimeout(async () => {
       ultima = termo;
       try {
@@ -462,15 +517,21 @@ function ligarPesquisaRapida() {
       links[prox].scrollIntoView({ block: "nearest" });
     } else if (e.key === "Enter") {
       const alvo = links[atual >= 0 ? atual : 0];
-      if (alvo) { location.hash = alvo.getAttribute("href"); fechar(); campo.value = ""; }
+      if (alvo) { e.preventDefault(); campo.blur(); alvo.click(); }
     }
   };
-  caixa.onclick = (e) => { if (e.target.closest("a")) { fechar(); campo.value = ""; } };
-  campo.onfocus = () => { if (campo.value.trim().length >= 2 && caixa.innerHTML) caixa.hidden = false; };
+  caixa.onclick = (e) => {
+    const a = e.target.closest("a");
+    if (!a) return;
+    fechar(); campo.value = "";
+    if (a.dataset.acao) { e.preventDefault(); acoes[+a.dataset.acao][2](); }
+  };
+  campo.onfocus = () => { if (campo.value.trim().length >= 2 && caixa.innerHTML) caixa.hidden = false; else mostrarAtalhosDaBusca(); };
   document.addEventListener("click", (e) => { if (!e.target.closest(".busca-global")) fechar(); });
   // Atalhos: Ctrl+K em qualquer lugar, ou "/" fora de um campo, focam a pesquisa.
   document.addEventListener("keydown", (e) => {
     const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+    if (!sessao || document.querySelector("dialog[open]")) return;
     if (ctrlK || (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))) {
       e.preventDefault(); campo.focus(); campo.select();
     }
@@ -532,7 +593,7 @@ function entrarNoSistema(usuario) {
   document.getElementById("sair").onclick = async (e) => {
     e.preventDefault();
     await api("/api/auth/sair", { method: "POST" }).catch(() => {});
-    sessao = null; _equipe = null; telaLogin();
+    sessao = null; _equipe = null; _recentes = []; _telaAtual = ""; telaLogin();
   };
   document.getElementById("trocar-senha").onclick = (e) => { e.preventDefault(); dialogoTrocarSenha(); };
   if (!_ligado) {
@@ -540,9 +601,11 @@ function entrarNoSistema(usuario) {
     ligarPesquisaRapida();
     ligarNavegacao();
     ligarEfeitos();
+    ligarNovo();
     _ligado = true;
   }
   // Tela aberta antes (ex.: de outro usuário) que este perfil não acessa: vai para o Início.
+  _telaAtual = "";
   const secao = (location.hash || "#/inicio").split("?")[0].split("/")[1];
   if (document.querySelector(`.menu nav a[data-secao="${secao}"]`)?.hidden) location.hash = "#/inicio";
   atualizarIndicadorIa();
@@ -552,8 +615,7 @@ function entrarNoSistema(usuario) {
 async function iniciar() {
   if (!location.protocol.startsWith("http")) {
     app.innerHTML = `<div class="cartao"><h2>Abra o sistema pelo endereço do servidor</h2>
-      <p>Este arquivo não funciona aberto direto do disco. Rode <code>dotnet run --project src/Advocacia.Api</code>
-      e abra <strong>http://localhost:5210</strong> no navegador.</p></div>`;
+      <p>Este arquivo não funciona aberto direto do disco. Abra pelo atalho <strong>Sistema do Escritório</strong>.</p></div>`;
     return;
   }
   try {
@@ -564,6 +626,13 @@ async function iniciar() {
     else if (s.usuario.trocarSenha) telaSenhaObrigatoria(s.usuario);
     else entrarNoSistema(s.usuario);
   } catch (e) {
-    app.innerHTML = `<div class="cartao"><h2>Não foi possível abrir o sistema</h2><p>${esc(e.message)}</p></div>`;
+    // O servidor ainda está subindo (ou caiu): tenta de novo sozinho em vez de pedir para a pessoa recarregar.
+    if (e.semConexao) {
+      app.innerHTML = `<div class="acesso"><img src="img/logo.svg" alt="" class="acesso-logo"><p>Abrindo o sistema…</p>
+        <span class="pontos"><i></i><i></i><i></i></span></div>`;
+      return setTimeout(iniciar, 2000);
+    }
+    app.innerHTML = `<div class="cartao"><h2>Não foi possível abrir o sistema</h2><p>${esc(e.message)}</p>
+      <button class="sec" onclick="iniciar()">Tentar de novo</button></div>`;
   }
 }

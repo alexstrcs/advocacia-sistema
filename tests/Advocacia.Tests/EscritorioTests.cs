@@ -49,6 +49,21 @@ public class EscritorioTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.Equal(1, depois.Checklist.Count(i => i.Recebido));
     }
 
+    /// <summary>Datas de registro saem com "Z" (a tela converte para a hora daqui); a hora do compromisso sai como foi digitada.</summary>
+    [Fact]
+    public async Task Datas_de_registro_saem_em_utc_e_o_horario_do_compromisso_nao_muda()
+    {
+        var c = await Post<ClienteDetalhe>("/api/clientes", new { nome = "Horário Teste Fuso" });
+        await Post<AnotacaoDto>($"/api/clientes/{c.Id}/anotacoes", new { texto = "Ligou" });
+        var comp = await Post<CompromissoDto>("/api/agenda", new { titulo = "Reunião", tipo = "Reuniao", inicio = "2027-03-10T14:30", clienteId = c.Id });
+
+        var cliente = await _http.GetFromJsonAsync<JsonElement>($"/api/clientes/{c.Id}");
+        Assert.EndsWith("Z", cliente.GetProperty("criadoEm").GetString());
+        Assert.EndsWith("Z", cliente.GetProperty("anotacoes")[0].GetProperty("criadaEm").GetString());
+        var agenda = await _http.GetFromJsonAsync<JsonElement>($"/api/agenda/{comp.Id}");
+        Assert.Equal("2027-03-10T14:30:00", agenda.GetProperty("inicio").GetString());
+    }
+
     [Fact]
     public async Task Mensagem_pronta_lista_documentos_pendentes_e_gera_link_do_whatsapp()
     {

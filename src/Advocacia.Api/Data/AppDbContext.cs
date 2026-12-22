@@ -1,5 +1,6 @@
 using Advocacia.Api.Domain;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace Advocacia.Api.Data;
 
@@ -153,5 +154,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasOne(x => x.Processo).WithMany().HasForeignKey(x => x.ProcessoId).OnDelete(DeleteBehavior.SetNull);
             e.HasMany(x => x.Mensagens).WithOne().HasForeignKey(m => m.ConversaId).OnDelete(DeleteBehavior.Cascade);
         });
+
+        // Datas de registro são gravadas em UTC, mas o SQLite devolve sem dizer isso, e a tela mostrava 3 horas a mais.
+        // Ficam de fora as que já são horário local: o início do compromisso e a data do andamento no tribunal.
+        foreach (var p in b.Model.GetEntityTypes().SelectMany(e => e.GetProperties()))
+        {
+            if (p.ClrType != typeof(DateTime) && p.ClrType != typeof(DateTime?)) continue;
+            if (p.Name is nameof(Compromisso.Inicio) or nameof(Movimentacao.DataHora)) continue;
+            p.SetValueConverter(new ValueConverter<DateTime, DateTime>(v => v, v => DateTime.SpecifyKind(v, DateTimeKind.Utc)));
+        }
     }
 }

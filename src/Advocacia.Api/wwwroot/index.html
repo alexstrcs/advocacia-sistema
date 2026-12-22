@@ -12,7 +12,7 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PCP">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="styles.css?v=13">
+  <link rel="stylesheet" href="styles.css?v=14">
 </head>
 <body class="sem-sessao">
   <div id="carregando-topo" class="carregando-topo" aria-hidden="true"></div>
@@ -51,21 +51,29 @@
       </div>
       <div class="busca-global">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
-        <input id="busca-global" type="search" placeholder="Pesquisa rápida: nome, telefone, CPF, nº do processo…" autocomplete="off">
+        <input id="busca-global" type="search" placeholder="Pesquise um cliente, processo ou o que quer fazer…" autocomplete="off">
         <kbd>Ctrl K</kbd>
         <div id="resultados-busca" class="resultados" hidden></div>
       </div>
+      <span class="espaco"></span>
+      <button type="button" id="botao-prazo" class="sec do-topo" title="Contar um prazo em dias úteis ou corridos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l3 2M9 2h6"/></svg><span>Calcular prazo</span></button>
+      <div class="novo-global">
+        <button type="button" id="botao-novo" aria-haspopup="menu" aria-expanded="false" title="Criar algo novo (N)"><span class="mais">+</span><span class="rotulo-novo"> Novo</span></button>
+        <div id="menu-novo" class="menu-novo" role="menu" hidden></div>
+      </div>
+      <button type="button" id="botao-ajuda" class="sec redondo" title="Atalhos e dicas (?)" aria-label="Atalhos e dicas">?</button>
     </header>
     <main id="app"></main>
   </div>
   <div id="fundo-menu" class="fundo-menu"></div>
   <div id="aviso" class="avisos" aria-live="polite" hidden></div>
   <dialog id="dialogo"></dialog>
-  <script src="app.js?v=13"></script>
-  <script src="telas-escritorio.js?v=13"></script>
-  <script src="telas-ia.js?v=13"></script>
-  <script src="telas-cobranca.js?v=13"></script>
-  <script src="telas-acesso.js?v=13"></script>
+  <script src="app.js?v=14"></script>
+  <script src="componentes.js?v=14"></script>
+  <script src="telas-escritorio.js?v=14"></script>
+  <script src="telas-ia.js?v=14"></script>
+  <script src="telas-cobranca.js?v=14"></script>
+  <script src="telas-acesso.js?v=14"></script>
   <script>
     if (typeof iniciar === "function") iniciar();
     else document.getElementById("app").innerHTML =

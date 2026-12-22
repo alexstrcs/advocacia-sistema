@@ -19,15 +19,13 @@ rota(/^#\/cobranca$/, async () => {
   const clienteId = parametro("cliente");
   const situacao = parametro("situacao") ?? "abertas";
   app.innerHTML = `
-    <h1>Cobrança</h1>
+    <div class="titulo-tela"><div><h1>Cobrança</h1><p>Quanto cada cliente deve e o que já entrou.</p></div><button id="nova">+ Nova cobrança</button></div>
     <div id="totais" class="indicadores"></div>
     <div class="barra">
-      <input id="busca" placeholder="Filtrar por cliente ou descrição" size="34">
+      <input id="busca" type="search" placeholder="Filtrar por cliente ou descrição" size="34">
       <div class="chips" id="situacao">${[["abertas", "Em aberto"], ["atrasadas", "Atrasadas"], ["quitadas", "Quitadas"], ["todas", "Todas"]]
         .map(([v, t]) => `<button type="button" class="chip${v === situacao ? " ativo" : ""}" data-sit="${v}">${t}</button>`).join("")}</div>
       ${clienteId ? `<a class="pequeno" href="#/cobranca">Ver de todos os clientes</a>` : ""}
-      <span class="espaco"></span>
-      <button id="nova">+ Nova cobrança</button>
     </div>
     <div id="lista"></div>`;
   pilulaDeslizante(document.getElementById("situacao"));
@@ -43,10 +41,10 @@ rota(/^#\/cobranca$/, async () => {
         <div class="rotulo">Em atraso${t.atrasadas ? ` · ${t.atrasadas} cobrança${t.atrasadas === 1 ? "" : "s"}` : ""}</div></a>
       <div class="indicador"><div class="numero">${reais(t.recebidoNoMes)}</div><div class="rotulo">Recebido este mês</div></div>`;
     document.getElementById("lista").innerHTML = r.itens.length === 0
-      ? `<div class="cartao vazio">Nenhuma cobrança${termo || sit !== "todas" ? " encontrada" : " cadastrada ainda"}.</div>`
+      ? telaVazia("cobranca", termo || sit !== "todas" ? "Nenhuma cobrança aqui" : "Nenhuma cobrança ainda", termo || sit !== "todas" ? "Troque o filtro acima para ver as outras." : "Lance quanto o cliente deve e em quantas vezes; as baixas se ajustam sozinhas.")
       : `<table><tr><th>Cliente</th><th>Do que é</th><th>Total</th><th>Parcelas</th><th>Pago</th><th>Falta</th><th>Próximo vencimento</th><th>Situação</th><th></th></tr>
         ${r.itens.map((c) => `<tr class="link" data-id="${c.id}">
-          <td>${esc(c.clienteNome)}</td>
+          <td><span class="com-bola">${avatar(c.clienteNome)}<strong>${esc(c.clienteNome)}</strong></span></td>
           <td>${esc(c.descricao)}${c.processos.length ? `<div class="suave pequeno">${c.processos.map(esc).join(" · ")}</div>` : ""}</td>
           <td>${reais(c.valorTotal)}</td>
           <td>${c.parcelasPagas}/${c.parcelas} <span class="suave pequeno">de ${reais(c.valorParcela)}</span></td>
@@ -61,7 +59,7 @@ rota(/^#\/cobranca$/, async () => {
     const baixa = e.target.closest("[data-baixa]");
     if (baixa) return darBaixa(+baixa.dataset.baixa, carregar);
     const linha = e.target.closest("tr[data-id]");
-    if (linha) location.hash = `#/cobranca/${linha.dataset.id}`;
+    if (linha && !String(getSelection())) location.hash = `#/cobranca/${linha.dataset.id}`;
   };
   let t;
   document.getElementById("busca").oninput = () => { clearTimeout(t); t = setTimeout(carregar, 250); };
@@ -86,14 +84,16 @@ async function telaCobranca(id) {
       <div><h1 style="margin:0">${esc(r.descricao)}</h1>
         <div class="suave"><a href="#/clientes/${r.clienteId}">${esc(r.clienteNome)}</a> · ${etiquetaSit(SITUACAO_COBRANCA, r.situacao)}</div></div>
       <span class="espaco"></span>
-      <button class="sec" id="editar">Editar</button>
       <button class="perigo" id="excluir">Excluir</button>
+      <button class="sec" id="editar">Editar</button>
+      ${r.situacao === "Atrasada" ? `<button class="sec" id="lembrar">Lembrar o cliente</button>` : ""}
       ${r.situacao !== "Quitada" ? `<button id="baixa">Dar baixa</button>` : ""}
     </div>
 
     <div class="indicadores" style="margin-top:16px">
       <div class="indicador"><div class="numero">${reais(r.valorTotal)}</div><div class="rotulo">Total · ${r.parcelas}x de ${reais(r.valorParcela)}</div></div>
-      <div class="indicador"><div class="numero">${reais(r.pago)}</div><div class="rotulo">Pago · ${r.parcelasPagas} de ${r.parcelas} parcela${r.parcelas === 1 ? "" : "s"}</div></div>
+      <div class="indicador"><div class="numero">${reais(r.pago)}</div><div class="rotulo">Pago · ${r.parcelasPagas} de ${r.parcelas} parcela${r.parcelas === 1 ? "" : "s"}</div>
+        <div class="progresso${r.pago >= r.valorTotal ? " cheio" : ""}" style="margin:8px 0 0"><div style="width:${Math.min(100, (r.pago / r.valorTotal) * 100)}%"></div></div></div>
       <div class="indicador"><div class="numero" style="${r.valorAtrasado ? "color:var(--perigo)" : ""}">${reais(Math.max(0, r.saldo))}</div>
         <div class="rotulo">${r.saldo < 0 ? `Pagou ${reais(-r.saldo)} a mais` : "Falta pagar"}${r.valorAtrasado ? ` · ${reais(r.valorAtrasado)} em atraso` : ""}</div></div>
     </div>
@@ -128,14 +128,28 @@ async function telaCobranca(id) {
     </div>`;
 
   document.getElementById("editar").onclick = () => editarCobranca(id, recarregar);
+  // Só abre a conversa com o texto pronto: quem confere e envia é a pessoa, no WhatsApp.
+  document.getElementById("lembrar")?.addEventListener("click", async () => {
+    const cli = await api(`/api/clientes/${r.clienteId}`), fone = cli.whatsApp || cli.telefone;
+    const vencidas = c.listaParcelas.filter((p) => p.situacao === "Atrasada" || (p.situacao === "Parcial" && p.vencimento && p.vencimento < hojeIso()));
+    const texto = `Olá, ${cli.nome.split(" ")[0]}! Tudo bem? Passando para lembrar de ${vencidas.length > 1 ? "parcelas" : "uma parcela"} de "${r.descricao}" em aberto: `
+      + vencidas.map((p) => `${reais(p.falta)} (venceu em ${data(p.vencimento)})`).join(", ") + ". Se já pagou, pode desconsiderar e nos mandar o comprovante. Qualquer dúvida, estamos à disposição.";
+    const d = abrirDialogo(`<h2>Lembrar ${esc(cli.nome)}</h2><textarea class="mensagem-pronta" rows="6" style="width:100%">${esc(texto)}</textarea>
+      <div class="barra" style="margin:0">${fone ? `<a class="botao whats" target="_blank">Abrir no WhatsApp</a>` : `<span class="suave pequeno">Este cliente não tem WhatsApp cadastrado.</span>`}
+        <button class="sec" id="copiar">Copiar</button><span class="espaco"></span><button class="sec" data-fechar>Fechar</button></div>`);
+    const txt = d.querySelector("textarea"), link = d.querySelector(".whats");
+    const ligar = () => { if (link) link.href = `https://wa.me/${waNum(fone)}?text=${encodeURIComponent(txt.value)}`; };
+    txt.oninput = ligar; ligar();
+    d.querySelector("#copiar").onclick = async () => { await navigator.clipboard.writeText(txt.value); aviso("Mensagem copiada."); };
+  });
   document.getElementById("baixa")?.addEventListener("click", () => darBaixa(id, recarregar, c));
   document.getElementById("excluir").onclick = async () => {
-    if (!confirm(`Excluir a cobrança "${r.descricao}" de ${r.clienteNome}, com ${c.pagamentos.length} pagamento(s) lançado(s)? Não dá para desfazer.`)) return;
+    if (!(await confirmarExclusao("esta cobrança", `${r.descricao}, de ${r.clienteNome}${c.pagamentos.length ? `, com ${plural(c.pagamentos.length, "pagamento lançado", "pagamentos lançados")}` : ""}. Não dá para desfazer.`))) return;
     try { await api(`/api/cobrancas/${id}`, { method: "DELETE" }); aviso("Cobrança excluída."); location.hash = "#/cobranca"; }
     catch (e) { aviso(e.message, true); }
   };
   app.querySelectorAll("[data-excluir-pag]").forEach((b) => (b.onclick = async () => {
-    if (!confirm("Apagar este pagamento? O valor volta a ficar em aberto.")) return;
+    if (!(await confirmarExclusao("este pagamento", "O valor volta a ficar em aberto."))) return;
     try { await api(`/api/cobrancas/${id}/pagamentos/${b.dataset.excluirPag}`, { method: "DELETE" }); aviso("Pagamento apagado."); recarregar(); }
     catch (e) { aviso(e.message, true); }
   }));
@@ -153,7 +167,7 @@ async function darBaixa(id, depois, cobranca) {
     <form class="form">
       <label>Quanto ele pagou<input name="valor" required inputmode="decimal" value="${valorCampo(proxima?.falta)}" autofocus></label>
       <label>Data<input name="data" type="date" required value="${hojeIso()}"></label>
-      <label>Forma<select name="forma">${opcoesLista(FORMAS_PAGAMENTO, "Pix", "—")}</select></label>
+      <label class="largo">Forma${escolha("forma", FORMAS_PAGAMENTO.map((f) => [f, f]), "Pix")}</label>
       <label class="largo">Observação<input name="observacao" placeholder="Opcional. Ex.: mandou a menos, disse que completa semana que vem"></label>
       <p class="largo suave pequeno" style="margin:0">Lance o valor que entrou de verdade, mesmo que seja diferente da parcela: a diferença passa para a próxima.</p>
       <div class="acoes"><button>Dar baixa</button><button type="button" class="sec" data-fechar>Cancelar</button></div>
@@ -174,7 +188,7 @@ async function editarCobranca(id, depois, padrao = {}) {
   const d = abrirDialogo(`
     <h2>${id ? "Editar cobrança" : "Nova cobrança"}</h2>
     <form class="form">
-      <label class="largo">Cliente<select name="clienteId" data-num required>${await opcoesClientes(atual.clienteId)}</select></label>
+      <label class="largo">Cliente${await campoCliente(atual.clienteId, c?.resumo.clienteNome, true)}</label>
       <label class="largo">Do que é<input name="descricao" required value="${esc(atual.descricao)}" placeholder="Ex.: Honorários da ação de aposentadoria"></label>
       <label>Valor total<input name="valorTotal" required inputmode="decimal" value="${valorCampo(atual.valorTotal)}" placeholder="Ex.: 3.000,00"></label>
       <label>Em quantas vezes<input name="parcelas" type="number" min="1" max="360" required data-num value="${atual.parcelas}"></label>

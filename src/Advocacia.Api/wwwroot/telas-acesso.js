@@ -157,14 +157,15 @@ rota(/^#\/usuarios$/, async () => {
           ${usuarios.map((u) => `<tr>
             <td>${esc(u.nome)} ${u.ativo ? "" : '<span class="etiqueta">inativo</span>'}${u.trocarSenha ? ' <span class="etiqueta">senha provisória</span>' : ""}
               <br><span class="suave pequeno">${esc(u.email)}</span></td>
-            <td>${esc(PERFIS[u.perfil])}</td>
+            <td>${esc(PERFIS[u.perfil])}${u.acessoFinanceiro ? ' <span class="etiqueta">financeiro</span>' : ""}</td>
             <td class="pequeno">${u.ultimoAcesso ? dataHora(u.ultimoAcesso) : "—"}</td>
             <td style="white-space:nowrap"><button class="sec mini" data-editar="${u.id}">Editar</button>
               <button class="sec mini" data-senha="${u.id}">Nova senha</button></td></tr>`).join("")}
         </table>
         <p class="suave pequeno"><strong>Administrador:</strong> tudo, inclusive usuários, agentes e integrações.
           <strong>Advogado:</strong> o dia a dia e as configurações de equipe e mensagens.
-          <strong>Secretaria:</strong> o dia a dia, sem excluir registros.</p>
+          <strong>Secretaria:</strong> o dia a dia, sem excluir registros.
+          <strong>Financeiro:</strong> vê e lança a cobrança (o administrador sempre tem).</p>
       </div>
       <div class="cartao">
         <h2>Novo usuário</h2>
@@ -173,6 +174,7 @@ rota(/^#\/usuarios$/, async () => {
           <label>E-mail (login)<input name="email" type="email" required></label>
           <label>Perfil<select name="perfil">${opcoes(perfis, "Advogado")}</select></label>
           <label>Na equipe como<select name="membroId" data-num>${opcoes(membros.map((m) => [m.id, m.nome]), "", "— criar com o mesmo nome —")}</select></label>
+          <label><span><input type="checkbox" name="acessoFinanceiro"> Acesso financeiro (cobrança e valores)</span></label>
           <label>Senha provisória<span class="barra" style="margin:0"><input name="senhaProvisoria" required style="flex:1" value="${gerarSenhaProvisoria()}"><button type="button" class="sec mini" id="gerar">Gerar outra</button></span></label>
           <p class="suave pequeno">Passe a senha provisória para a pessoa; no primeiro acesso ela cria a própria senha.</p>
           <button>Cadastrar</button>
@@ -183,6 +185,7 @@ rota(/^#\/usuarios$/, async () => {
   const form = document.getElementById("novo");
   document.getElementById("gerar").onclick = () => (form.senhaProvisoria.value = gerarSenhaProvisoria());
   aoEnviar(form, async (corpo) => {
+    corpo.acessoFinanceiro = form.acessoFinanceiro.checked;
     await api("/api/usuarios", { method: "POST", body: corpo });
     await equipe(true);
     aviso(`Usuário cadastrado. Senha provisória: ${corpo.senhaProvisoria}`);
@@ -199,11 +202,14 @@ rota(/^#\/usuarios$/, async () => {
         <label>Perfil<select name="perfil">${opcoes(perfis, u.perfil)}</select></label>
         <label>Na equipe como<select name="membroId" data-num>${opcoes(membros.map((m) => [m.id, m.nome]), u.membroId, "— nenhum —")}</select></label>
         <label><span><input type="checkbox" name="ativo" ${u.ativo ? "checked" : ""}> Pode entrar no sistema</span></label>
+        <label><span><input type="checkbox" name="acessoFinanceiro" ${u.acessoFinanceiro ? "checked" : ""}> Acesso financeiro (cobrança e valores)</span></label>
+        <p class="suave pequeno">O administrador sempre tem acesso financeiro. Mudar o perfil ou o acesso encerra as sessões abertas da pessoa.</p>
         <div class="barra" style="margin:0"><button>Salvar</button><button type="button" class="sec" data-fechar>Cancelar</button></div>
       </form>`);
     const f = d.querySelector("form");
     aoEnviar(f, async (corpo) => {
       corpo.ativo = f.ativo.checked;
+      corpo.acessoFinanceiro = f.acessoFinanceiro.checked;
       if (corpo.membroId == null) corpo.membroId = u.membroId; // "nenhum" mantém o vínculo atual
       await api(`/api/usuarios/${u.id}`, { method: "PUT", body: corpo });
       d.close(); aviso("Usuário salvo."); rotear();

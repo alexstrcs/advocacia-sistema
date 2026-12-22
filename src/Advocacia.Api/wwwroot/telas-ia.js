@@ -301,10 +301,24 @@ rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
     msgs.scrollTop = msgs.scrollHeight;
     return div;
   };
+  /** O agente pediu confirmação antes de gravar ("Posso lançar?"): botões para responder com um clique. */
+  const botoesConfirmar = (div) => {
+    const barra = document.createElement("div");
+    barra.className = "confirmar";
+    barra.innerHTML = `<button type="button" class="mini">✓ Confirmar e lançar</button><button type="button" class="sec mini">Alterar</button>`;
+    const [sim, alterar] = barra.querySelectorAll("button");
+    sim.onclick = () => { barra.remove(); texto.value = "Pode lançar"; document.getElementById("form").requestSubmit(); };
+    alterar.onclick = () => { barra.remove(); texto.value = ""; texto.placeholder = "O que precisa mudar?"; texto.focus(); };
+    div.appendChild(barra);
+  };
+  const pedeConfirmacao = (t) => /posso lan[cç]ar\??\s*$/i.test(t.trim().replace(/[*_]/g, ""));
+
   if (c.mensagens.length === 0) adicionar("assistant", `Olá! Sou o agente **${c.agenteNome}**. Como posso ajudar?`);
   c.mensagens.forEach((m) => adicionar(m.papel, m.texto));
 
-  const texto = document.getElementById("texto");
+  var texto = document.getElementById("texto");
+  const ultima = c.mensagens.at(-1);
+  if (ultima?.papel === "assistant" && pedeConfirmacao(ultima.texto)) botoesConfirmar(msgs.lastElementChild);
   texto.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); document.getElementById("form").requestSubmit(); } };
   texto.focus();
 
@@ -317,13 +331,20 @@ rota(/^#\/conversas\/(\d+)$/, async (idTexto) => {
     botao.disabled = true;
     adicionar("user", conteudo + (anexos.length ? `\n📎 ${anexos.length} documento(s) anexado(s)` : ""));
     texto.value = "";
-    const pensando = adicionar("assistant", "");
-    pensando.innerHTML = `<span class="pensando">Pensando… (documentos grandes podem levar alguns minutos)</span>`;
+    msgs.querySelectorAll(".confirmar").forEach((b) => b.remove());
+    const pensando = document.createElement("div");
+    pensando.className = "trabalhando";
+    pensando.innerHTML = `<span class="pontos"><i></i><i></i><i></i></span> ${esc(c.agenteNome)} está trabalhando… <span class="pequeno">(documentos grandes podem levar alguns minutos)</span>`;
+    msgs.appendChild(pensando);
+    msgs.scrollTop = msgs.scrollHeight;
     try {
       const r = await api(`/api/conversas/${id}/mensagens`, { method: "POST", body: { texto: conteudo, documentoIds: anexos } });
       pensando.remove();
       const usadas = [...new Set(r.ferramentasUsadas)];
-      adicionar("assistant", r.resposta.texto, usadas.length ? "Consultou: " + usadas.join(", ") : "");
+      const div = adicionar("assistant", r.resposta.texto, usadas.length ? "Consultou: " + usadas.join(", ") : "");
+      if (pedeConfirmacao(r.resposta.texto)) { botoesConfirmar(div); msgs.scrollTop = msgs.scrollHeight; }
+      if (usadas.includes("criar_cobranca")) aviso("Cobrança lançada.");
+      if (usadas.includes("registrar_pagamento")) aviso("Pagamento registrado.");
       atualizarIndicadorIa();
       app.querySelectorAll(".anexos input:checked").forEach((i) => (i.checked = false));
       if (usadas.includes("salvar_minuta")) aviso("Minuta salva nos documentos do processo.");

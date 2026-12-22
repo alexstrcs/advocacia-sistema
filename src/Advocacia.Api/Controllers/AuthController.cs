@@ -15,7 +15,7 @@ namespace Advocacia.Api.Controllers;
 public record EntrarRequest([Required] string Email, [Required] string Senha);
 public record PrimeiroAcessoRequest([Required, MaxLength(100)] string Nome, [Required, EmailAddress, MaxLength(200)] string Email, [Required] string Senha);
 public record TrocarSenhaRequest([Required] string SenhaAtual, [Required] string NovaSenha);
-public record UsuarioLogado(int Id, string Nome, string Email, string Perfil, bool TrocarSenha, int? MembroId);
+public record UsuarioLogado(int Id, string Nome, string Email, string Perfil, bool TrocarSenha, int? MembroId, bool Financeiro);
 public record SituacaoAcesso(bool PrecisaConfigurar, string Escritorio, UsuarioLogado? Usuario);
 
 /// <summary>Entrar, sair, primeiro acesso e troca de senha.</summary>
@@ -131,5 +131,5 @@ public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IC
 
     private DateTime Agora() => relogio.GetUtcNow().UtcDateTime;
 
-    internal static UsuarioLogado Mapear(Usuario u) => new(u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.TrocarSenha, u.MembroId);
+    internal static UsuarioLogado Mapear(Usuario u) => new(u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.TrocarSenha, u.MembroId, u.TemFinanceiro);
 }

@@ -23,7 +23,8 @@ rota(/^#\/cobranca$/, async () => {
     <div id="totais" class="indicadores"></div>
     <div class="barra">
       <input id="busca" placeholder="Filtrar por cliente ou descrição" size="34">
-      <select id="situacao">${opcoes([["abertas", "Em aberto"], ["atrasadas", "Atrasadas"], ["quitadas", "Quitadas"], ["todas", "Todas"]], situacao)}</select>
+      <div class="chips" id="situacao">${[["abertas", "Em aberto"], ["atrasadas", "Atrasadas"], ["quitadas", "Quitadas"], ["todas", "Todas"]]
+        .map(([v, t]) => `<button type="button" class="chip${v === situacao ? " ativo" : ""}" data-sit="${v}">${t}</button>`).join("")}</div>
       ${clienteId ? `<a class="pequeno" href="#/cobranca">Ver de todos os clientes</a>` : ""}
       <span class="espaco"></span>
       <button id="nova">+ Nova cobrança</button>
@@ -32,7 +33,7 @@ rota(/^#\/cobranca$/, async () => {
 
   const carregar = async () => {
     const termo = document.getElementById("busca").value;
-    const sit = document.getElementById("situacao").value;
+    const sit = document.querySelector("#situacao .ativo")?.dataset.sit ?? "abertas";
     const r = await api(`/api/cobrancas?situacao=${sit}&busca=${encodeURIComponent(termo)}${clienteId ? "&clienteId=" + clienteId : ""}`);
     const t = r.totais;
     document.getElementById("totais").innerHTML = `
@@ -48,7 +49,7 @@ rota(/^#\/cobranca$/, async () => {
           <td>${esc(c.descricao)}${c.processos.length ? `<div class="suave pequeno">${c.processos.map(esc).join(" · ")}</div>` : ""}</td>
           <td>${reais(c.valorTotal)}</td>
           <td>${c.parcelasPagas}/${c.parcelas} <span class="suave pequeno">de ${reais(c.valorParcela)}</span></td>
-          <td>${reais(c.pago)}</td>
+          <td>${reais(c.pago)}${c.valorTotal > 0 ? `<div class="progresso fino${c.pago >= c.valorTotal ? " cheio" : ""}" title="${Math.min(100, Math.round((c.pago / c.valorTotal) * 100))}% pago"><div style="width:${Math.min(100, (c.pago / c.valorTotal) * 100)}%"></div></div>` : ""}</td>
           <td>${c.saldo < 0 ? `<span class="suave">pagou ${reais(-c.saldo)} a mais</span>` : reais(c.saldo)}</td>
           <td>${c.proximoVencimento ? `${data(c.proximoVencimento)} <span class="suave pequeno">${reais(c.proximoValor)}</span>` : ""}</td>
           <td>${etiquetaSit(SITUACAO_COBRANCA, c.situacao)}${c.parcelasAtrasadas ? ` <span class="suave pequeno">${reais(c.valorAtrasado)}</span>` : ""}</td>
@@ -63,7 +64,12 @@ rota(/^#\/cobranca$/, async () => {
   };
   let t;
   document.getElementById("busca").oninput = () => { clearTimeout(t); t = setTimeout(carregar, 250); };
-  document.getElementById("situacao").onchange = carregar;
+  document.getElementById("situacao").onclick = (e) => {
+    const chip = e.target.closest("[data-sit]");
+    if (!chip) return;
+    document.querySelectorAll("#situacao .chip").forEach((b) => b.classList.toggle("ativo", b === chip));
+    carregar();
+  };
   document.getElementById("nova").onclick = () => editarCobranca(null, (c) => (location.hash = `#/cobranca/${c.id}`), { clienteId: clienteId ? +clienteId : null });
   await carregar();
 });

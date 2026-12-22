@@ -66,6 +66,9 @@ public class AgenteService(
 
     public async Task<RespostaAgente> EnviarAsync(int conversaId, EnviarMensagemRequest req, int? usuarioId, CancellationToken ct)
     {
+        // Cobrança (valores) só para administrador e quem tem acesso financeiro: os outros ficam sem essas ferramentas.
+        financeiro = usuarioId is not null && await db.Usuarios.AsNoTracking()
+            .AnyAsync(u => u.Id == usuarioId && (u.Perfil == PerfilUsuario.Administrador || u.AcessoFinanceiro), ct);
         if (claudeCode.Ligado) return await EnviarPeloClaudeCodeAsync(conversaId, req, ct);
         if (!claude.Configurado)
             throw new ClaudeIndisponivelException(
@@ -297,8 +300,11 @@ public class AgenteService(
     public static bool GravaCobranca(string? ferramentas) =>
         ferramentas is null || ferramentas.Split(',', StringSplitOptions.TrimEntries).Intersect(FerramentasAgente.Gravacao).Any();
 
-    private static bool Liberada(Conversa c, string ferramenta) =>
-        c.Ferramentas is null || c.Ferramentas.Split(',', StringSplitOptions.TrimEntries).Contains(ferramenta);
+    private bool financeiro;
+
+    private bool Liberada(Conversa c, string ferramenta) =>
+        (financeiro || !FerramentasAgente.Cobranca.Contains(ferramenta)) &&
+        (c.Ferramentas is null || c.Ferramentas.Split(',', StringSplitOptions.TrimEntries).Contains(ferramenta));
 
     /// <summary>Modelos com fallback de recusa no servidor (o Haiku não tem).</summary>
     private static bool TemFallback(string modelo) =>

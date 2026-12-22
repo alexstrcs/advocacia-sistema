@@ -18,12 +18,15 @@ public static class Perfis
     public const string Administrador = nameof(PerfilUsuario.Administrador);
     /// <summary>Administrador e Advogado: configurações do dia a dia (equipe, modelos de mensagem).</summary>
     public const string Gestao = $"{nameof(PerfilUsuario.Administrador)},{nameof(PerfilUsuario.Advogado)}";
+    /// <summary>Política: cobrança e valores (administrador ou quem tem acesso financeiro).</summary>
+    public const string Financeiro = "Financeiro";
 }
 
 /// <summary>Login por e-mail e senha, com sessão em cookie (HttpOnly, SameSite=Strict).</summary>
 public static class Autenticacao
 {
     public const string ClaimCarimbo = "carimbo";
+    public const string ClaimFinanceiro = "financeiro";
     public const string LimiteLogin = "login";
 
     public static IServiceCollection AddAutenticacao(this IServiceCollection services, IConfiguration config, IHostEnvironment env)
@@ -54,7 +57,9 @@ public static class Autenticacao
 
         // Toda a API exige login, salvo o que estiver marcado com [AllowAnonymous].
         services.AddAuthorizationBuilder()
-            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+            .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build())
+            .AddPolicy(Perfis.Financeiro, p => p.RequireAuthenticatedUser().RequireAssertion(ctx =>
+                ctx.User.IsInRole(Perfis.Administrador) || ctx.User.HasClaim(ClaimFinanceiro, "1")));
 
         var limiteLogin = config.GetValue("Seguranca:TentativasLoginPorMinuto", 10);
         services.AddRateLimiter(o =>
@@ -88,6 +93,7 @@ public static class Autenticacao
         new Claim(ClaimTypes.Name, u.Nome),
         new Claim(ClaimTypes.Role, u.Perfil.ToString()),
         new Claim(ClaimCarimbo, u.Carimbo),
+        new Claim(ClaimFinanceiro, u.TemFinanceiro ? "1" : "0"),
     ], CookieAuthenticationDefaults.AuthenticationScheme));
 
     public static int? UsuarioId(this ClaimsPrincipal p) =>

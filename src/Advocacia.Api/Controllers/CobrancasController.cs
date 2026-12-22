@@ -1,12 +1,16 @@
 using System.Security.Claims;
 using Advocacia.Api.Contracts;
 using Advocacia.Api.Services;
+using Advocacia.Api.Infrastructure;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Advocacia.Api.Controllers;
 
-/// <summary>Cobranças dos clientes: valor, parcelas, processos ligados e as baixas pelo valor pago de fato.</summary>
+/// <summary>Cobranças dos clientes: valor, parcelas, processos ligados e as baixas pelo valor pago de fato.
+/// Só administrador e quem tem acesso financeiro.</summary>
 [ApiController]
+[Authorize(Policy = Perfis.Financeiro)]
 [Route("api/cobrancas")]
 public class CobrancasController(CobrancaService cobrancas) : ControllerBase
 {

@@ -12,6 +12,9 @@ public class Usuario
     public required string Email { get; set; }
     public required string SenhaHash { get; set; }
     public PerfilUsuario Perfil { get; set; }
+    /// <summary>Vê e mexe na cobrança (valores). O administrador sempre tem; para os outros, marcado em Usuários.</summary>
+    public bool AcessoFinanceiro { get; set; }
+    public bool TemFinanceiro => Perfil == PerfilUsuario.Administrador || AcessoFinanceiro;
     public bool Ativo { get; set; } = true;
     /// <summary>Senha provisória definida pelo administrador: pede uma nova no próximo acesso.</summary>
     public bool TrocarSenha { get; set; }

@@ -14,10 +14,11 @@ public record NovoUsuarioRequest(
     [Required, EmailAddress, MaxLength(200)] string Email,
     PerfilUsuario Perfil,
     [Required] string SenhaProvisoria,
-    int? MembroId);
-public record AtualizarUsuarioRequest([Required, MaxLength(100)] string Nome, PerfilUsuario Perfil, bool Ativo, int? MembroId);
+    int? MembroId,
+    bool AcessoFinanceiro = false);
+public record AtualizarUsuarioRequest([Required, MaxLength(100)] string Nome, PerfilUsuario Perfil, bool Ativo, int? MembroId, bool AcessoFinanceiro = false);
 public record RedefinirSenhaRequest([Required] string SenhaProvisoria);
-public record UsuarioDto(int Id, string Nome, string Email, string Perfil, bool Ativo, bool TrocarSenha, int? MembroId, string? MembroNome, DateTime? UltimoAcesso);
+public record UsuarioDto(int Id, string Nome, string Email, string Perfil, bool Ativo, bool TrocarSenha, int? MembroId, string? MembroNome, DateTime? UltimoAcesso, bool AcessoFinanceiro);
 
 /// <summary>Usuários do sistema. Só administradores.</summary>
 [ApiController]
@@ -41,7 +42,7 @@ public class UsuariosController(AppDbContext db, IPasswordHasher<Usuario> hasher
         var membro = await MembroOuNovo(req.MembroId, req.Nome.Trim(), email, ct);
         var u = new Usuario
         {
-            Nome = req.Nome.Trim(), Email = email, SenhaHash = "", Perfil = req.Perfil, TrocarSenha = true,
+            Nome = req.Nome.Trim(), Email = email, SenhaHash = "", Perfil = req.Perfil, TrocarSenha = true, AcessoFinanceiro = req.AcessoFinanceiro,
             Membro = membro, CriadoEm = relogio.GetUtcNow().UtcDateTime,
         };
         u.SenhaHash = hasher.HashPassword(u, req.SenhaProvisoria);
@@ -59,8 +60,9 @@ public class UsuariosController(AppDbContext db, IPasswordHasher<Usuario> hasher
         if (perdeAdmin && !await db.Usuarios.AnyAsync(x => x.Id != id && x.Ativo && x.Perfil == PerfilUsuario.Administrador, ct))
             throw new RegraNegocioException("É preciso ter pelo menos um administrador ativo.");
 
-        if (u.Perfil != req.Perfil || u.Ativo != req.Ativo) u.Carimbo = Guid.NewGuid().ToString("N"); // vale na hora
-        (u.Nome, u.Perfil, u.Ativo) = (req.Nome.Trim(), req.Perfil, req.Ativo);
+        if (u.Perfil != req.Perfil || u.Ativo != req.Ativo || u.AcessoFinanceiro != req.AcessoFinanceiro)
+            u.Carimbo = Guid.NewGuid().ToString("N"); // vale na hora: a pessoa entra de novo com o acesso novo
+        (u.Nome, u.Perfil, u.Ativo, u.AcessoFinanceiro) = (req.Nome.Trim(), req.Perfil, req.Ativo, req.AcessoFinanceiro);
         if (req.MembroId != u.MembroId) u.Membro = await MembroOuNovo(req.MembroId, u.Nome, u.Email, ct);
         await db.SaveChangesAsync(ct);
         await db.Entry(u).Reference(x => x.Membro).LoadAsync(ct);
@@ -97,5 +99,5 @@ public class UsuariosController(AppDbContext db, IPasswordHasher<Usuario> hasher
         ?? throw new NaoEncontradoException($"Usuário {id} não encontrado.");
 
     private static UsuarioDto Mapear(Usuario u) =>
-        new(u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.Ativo, u.TrocarSenha, u.MembroId, u.Membro?.Nome, u.UltimoAcesso);
+        new(u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.Ativo, u.TrocarSenha, u.MembroId, u.Membro?.Nome, u.UltimoAcesso, u.TemFinanceiro);
 }

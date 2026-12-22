@@ -34,6 +34,16 @@ rota(/^#\/inicio$/, async () => {
     ["Clientes com documentos pendentes", p.clientesComDocumentosPendentes, "#/clientes?pendentes=1", null],
   ];
 
+  // Só contagens: valores em dinheiro ficam na Cobrança, que tem acesso restrito.
+  const novosAndamentos = andamentos.reduce((t, n) => t + n.novas, 0);
+  const indicadores = [
+    ["Compromissos hoje", p.compromissosHoje.length, "#/agenda", p.compromissosHoje.some((c) => c.tipo === "Audiencia" || c.tipo === "Prazo")],
+    ["Tarefas para hoje", p.tarefasHoje.length, "#/tarefas", false],
+    ["Atendimentos novos", contagem("Novo"), "#/atendimentos", false],
+    ["Próximos 7 dias", p.proximosCompromissos.length, "#/agenda", false],
+    ["Andamentos novos", novosAndamentos, "#/processos", false],
+  ];
+
   app.innerHTML = `
     <div class="barra cabecalho-inicio">
       <div><h1 style="margin:0">${saudacao}</h1><div class="suave">${esc(nomeDia.charAt(0).toUpperCase() + nomeDia.slice(1))}</div></div>
@@ -42,6 +52,9 @@ rota(/^#\/inicio$/, async () => {
       <a class="botao sec" href="#/atendimentos?abrir=novo">+ Atendimento</a>
       <button id="novo-compromisso">+ Compromisso</button>
     </div>
+
+    <div class="indicadores">${indicadores.map(([rotulo, n, link, alerta]) => `
+      <a class="indicador${alerta ? " urgente" : ""}" href="${link}"><div class="rotulo">${rotulo}</div><div class="numero" data-contar="${n}">${n}</div></a>`).join("")}</div>
 
     <div class="duas">
       <div class="cartao">
@@ -88,10 +101,28 @@ rota(/^#\/inicio$/, async () => {
   app.querySelectorAll("[data-concluir]").forEach((el) => (el.onchange = async () => {
     await api(`/api/tarefas/${el.dataset.concluir}/mover`, { method: "PUT", body: { coluna: "Feito", posicao: 0 } });
     aviso("Tarefa concluída.");
-    el.closest("li").style.opacity = .4;
+    el.closest("li").classList.add("feita");
+    el.disabled = true;
   }));
+  contarAte(app);
   trazerDoGoogle();
 });
+
+/** Números dos indicadores sobem de 0 até o valor (só enfeite; respeita quem pediu menos movimento). */
+function contarAte(raiz) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  raiz.querySelectorAll("[data-contar]").forEach((el) => {
+    const alvo = +el.dataset.contar;
+    if (!alvo) return;
+    const inicio = performance.now();
+    const passo = (t) => {
+      const f = Math.min(1, (t - inicio) / 600);
+      el.textContent = Math.round(alvo * (1 - Math.pow(1 - f, 3)));
+      if (f < 1) requestAnimationFrame(passo);
+    };
+    requestAnimationFrame(passo);
+  });
+}
 
 function itemAgenda(c, comDia = false) {
   const quando = comDia ? new Date(c.inicio).toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" }) + " " : "";
@@ -277,7 +308,7 @@ async function telaCliente(id) {
       <h1 style="margin:0">${esc(c.nome)}</h1>
       <span class="espaco"></span>
       ${whats ? `<a class="botao whats" target="_blank" href="https://wa.me/${waNum(whats)}">📱 WhatsApp</a>` : ""}
-      <a class="botao sec" href="#/cobranca?cliente=${c.id}">Cobrança</a>
+      ${temFinanceiro() ? `<a class="botao sec" href="#/cobranca?cliente=${c.id}">Cobrança</a>` : ""}
       <button class="sec" id="msg-btn">Copiar mensagem</button>
     </div>
     <p class="suave" style="margin-top:-6px">${[foneFmt(whats), docFmt(c.cpfCnpj), c.email].filter(Boolean).map(esc).join(" · ") || "Sem contato cadastrado"}</p>

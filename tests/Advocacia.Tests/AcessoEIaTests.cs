@@ -128,6 +128,36 @@ public class AcessoTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.Equal(HttpStatusCode.NoContent, (await adv.DeleteAsync($"/api/clientes/{c.Id}")).StatusCode);
     }
 
+    [Fact]
+    public async Task Cobranca_so_para_administrador_e_quem_tem_acesso_financeiro()
+    {
+        Assert.Equal(HttpStatusCode.OK, (await _admin.GetAsync("/api/cobrancas")).StatusCode);
+
+        var u = await CriarUsuario("TESTE QA Sem Financeiro", "semfinanceiro@teste.local", PerfilUsuario.Advogado, "Provisoria123");
+        Assert.False(u.AcessoFinanceiro);
+        var adv = await f.ClienteComo(u.Email, "Provisoria123");
+        Assert.Equal(HttpStatusCode.Forbidden, (await adv.GetAsync("/api/cobrancas")).StatusCode);
+        Assert.False((await adv.GetFromJsonAsync<SituacaoAcesso>("/api/auth/situacao", Json))!.Usuario!.Financeiro);
+
+        // O agente de IA também fica sem as ferramentas de cobrança para essa pessoa.
+        var assistente = (await adv.GetFromJsonAsync<List<AgenteDto>>("/api/agentes", Json))!.First(x => x.Nome == "Assistente do Escritório");
+        var conv = await (await adv.PostAsJsonAsync("/api/conversas", new { agenteId = assistente.Id })).Content.ReadFromJsonAsync<ConversaResumo>(Json);
+        f.Claude.Respostas.Enqueue(ClaudeFalso.Resposta("end_turn", ClaudeFalso.Texto("Ok.")));
+        f.Claude.Respostas.Enqueue(ClaudeFalso.Resposta("end_turn", ClaudeFalso.Texto("- resumo")));
+        (await adv.PostAsJsonAsync($"/api/conversas/{conv!.Id}/mensagens", new { texto = "Quem está devendo?" })).EnsureSuccessStatusCode();
+        var ferramentas = JsonSerializer.Serialize(f.Claude.Pedidos.Last(p => p.Tools is not null).Tools);
+        Assert.DoesNotContain("listar_cobrancas", ferramentas);
+        Assert.Contains("buscar_clientes", ferramentas);
+
+        // Marcou o acesso: a sessão antiga cai e, entrando de novo, a cobrança abre.
+        (await _admin.PutAsJsonAsync($"/api/usuarios/{u.Id}", new { nome = u.Nome, perfil = "Advogado", ativo = true, membroId = u.MembroId, acessoFinanceiro = true }))
+            .EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await adv.GetAsync("/api/clientes")).StatusCode);
+        var adv2 = await f.ClienteComo(u.Email, "Provisoria123");
+        Assert.Equal(HttpStatusCode.OK, (await adv2.GetAsync("/api/cobrancas")).StatusCode);
+        Assert.True((await adv2.GetFromJsonAsync<SituacaoAcesso>("/api/auth/situacao", Json))!.Usuario!.Financeiro);
+    }
+
     private async Task<UsuarioDto> CriarUsuario(string nome, string email, PerfilUsuario perfil, string senha)
     {
         var r = await _admin.PostAsJsonAsync("/api/usuarios", new { nome, email, perfil = perfil.ToString(), senhaProvisoria = senha });

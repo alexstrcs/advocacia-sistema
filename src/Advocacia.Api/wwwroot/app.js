@@ -7,6 +7,8 @@ let sessao = null;
 let nomeEscritorio = "";
 const PERFIS = { Administrador: "Administrador", Advogado: "Advogado", Secretaria: "Secretaria" };
 const ehAdmin = () => sessao?.perfil === "Administrador";
+/** Cobrança e valores: só o administrador e quem tem "Acesso financeiro" marcado em Usuários. */
+const temFinanceiro = () => ehAdmin() || !!sessao?.financeiro;
 
 // ---------- formatação ----------
 
@@ -60,6 +62,8 @@ function aviso(msg, erro = false) {
   const el = document.getElementById("aviso");
   el.textContent = msg;
   el.className = "aviso" + (erro ? " erro" : "");
+  el.hidden = true;
+  void el.offsetWidth; // reinicia a animação de entrada
   el.hidden = false;
   clearTimeout(aviso.t);
   aviso.t = setTimeout(() => (el.hidden = true), erro ? 7000 : 3000);
@@ -196,16 +200,20 @@ async function rotear() {
   const hash = location.hash || "#/inicio";
   const caminho = hash.split("?")[0];
   const secao = caminho.split("/")[1];
+  if (secao === "cobranca" && !temFinanceiro()) { location.hash = "#/inicio"; return; }
   document.querySelectorAll(".menu nav a").forEach((a) => a.classList.toggle("ativo", a.dataset.secao === secao));
   for (const [re, tela] of rotas) {
     const m = caminho.match(re);
     if (m) {
+      app.classList.remove("tela");
       try { await tela(...m.slice(1)); }
       catch (e) {
         console.error(e);
         app.innerHTML = `<div class="cartao"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p>
           <button class="sec" onclick="rotear()">Tentar de novo</button></div>`;
       }
+      void app.offsetWidth;
+      app.classList.add("tela"); // entrada suave de cada tela
       window.scrollTo(0, 0);
       return;
     }
@@ -285,9 +293,12 @@ function ligarPesquisaRapida() {
   caixa.onclick = (e) => { if (e.target.closest("a")) { fechar(); campo.value = ""; } };
   campo.onfocus = () => { if (campo.value.trim().length >= 2 && caixa.innerHTML) caixa.hidden = false; };
   document.addEventListener("click", (e) => { if (!e.target.closest(".busca-global")) fechar(); });
-  // Atalho: "/" em qualquer tela foca a pesquisa.
+  // Atalhos: Ctrl+K em qualquer lugar, ou "/" fora de um campo, focam a pesquisa.
   document.addEventListener("keydown", (e) => {
-    if (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName)) { e.preventDefault(); campo.focus(); }
+    const ctrlK = (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k";
+    if (ctrlK || (e.key === "/" && !["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement.tagName))) {
+      e.preventDefault(); campo.focus(); campo.select();
+    }
   });
 }
 
@@ -334,9 +345,12 @@ function entrarNoSistema(usuario) {
   document.body.classList.remove("sem-sessao");
   document.body.dataset.perfil = usuario.perfil;
   document.querySelectorAll("[data-perfis]").forEach((el) => (el.hidden = !el.dataset.perfis.split(",").includes(usuario.perfil)));
+  document.querySelectorAll("[data-financeiro]").forEach((el) => (el.hidden = !temFinanceiro()));
+  const iniciais = usuario.nome.split(/\s+/).filter(Boolean).map((p) => p[0]).filter((_, i, l) => i === 0 || i === l.length - 1).join("").toUpperCase();
   document.getElementById("usuario-menu").innerHTML = `
-    <div class="nome">${esc(usuario.nome)}</div>
-    <div class="pequeno">${esc(PERFIS[usuario.perfil] ?? usuario.perfil)} · <a href="#" id="trocar-senha">senha</a> · <a href="#" id="sair">sair</a></div>`;
+    <div class="avatar" aria-hidden="true">${esc(iniciais)}</div>
+    <div style="min-width:0"><div class="nome">${esc(usuario.nome)}</div>
+    <div class="pequeno">${esc(PERFIS[usuario.perfil] ?? usuario.perfil)} · <a href="#" id="trocar-senha">senha</a> · <a href="#" id="sair">sair</a></div></div>`;
   document.getElementById("sair").onclick = async (e) => {
     e.preventDefault();
     await api("/api/auth/sair", { method: "POST" }).catch(() => {});

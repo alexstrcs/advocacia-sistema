@@ -18,6 +18,9 @@ public class FerramentasAgente(AppDbContext db, DocumentosClaude documentos, Cob
     /// <summary>Gravam dados de dinheiro: o agente propõe, e só executam na resposta em que o usuário confirmou.</summary>
     public static readonly string[] Gravacao = ["criar_cobranca", "registrar_pagamento"];
 
+    /// <summary>Ferramentas com valores: só para quem tem acesso financeiro.</summary>
+    public static readonly string[] Cobranca = ["listar_cobrancas", "obter_cobranca", .. Gravacao];
+
     public const string RegraGravacao = """
         # Cobranças: confirmação antes de gravar
         - Antes de criar uma cobrança ou dar baixa num pagamento, mostre um resumo do que vai gravar (cliente, do que é, valor,

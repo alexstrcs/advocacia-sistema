@@ -107,6 +107,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.Property(x => x.Nome).HasMaxLength(100);
             e.Property(x => x.Email).HasMaxLength(200);
             e.HasIndex(x => x.Email).IsUnique();
+            e.Property(x => x.NomeUsuario).HasMaxLength(40);
+            e.HasIndex(x => x.NomeUsuario).IsUnique();
             e.Property(x => x.Perfil).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Carimbo).HasMaxLength(40);
             e.HasOne(x => x.Membro).WithMany().HasForeignKey(x => x.MembroId).OnDelete(DeleteBehavior.SetNull);

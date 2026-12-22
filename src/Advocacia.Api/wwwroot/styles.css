@@ -331,15 +331,6 @@ dialog[open] { animation: abrir .22s cubic-bezier(.2,.8,.2,1) both; }
 dialog::backdrop { background: rgba(10,14,20,.42); backdrop-filter: blur(3px); }
 dialog h2 { margin-top: 0; }
 
-.aviso {
-  position: fixed; right: 22px; bottom: 22px; max-width: 420px; padding: 12px 16px 12px 14px; border-radius: var(--raio); z-index: 50;
-  background: var(--texto); color: #fff; box-shadow: var(--sombra-alta); font-size: 14px;
-  display: flex; gap: 10px; align-items: flex-start; animation: subir .3s cubic-bezier(.2,.8,.2,1) both;
-}
-.aviso::before { content: "✓"; color: #6fd19b; font-weight: 700; }
-.aviso.erro { background: var(--perigo); }
-.aviso.erro::before { content: "!"; color: #fff; }
-
 @media (max-width: 1100px) {
   .duas { grid-template-columns: 1fr; }
   .form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -368,11 +359,138 @@ dialog h2 { margin-top: 0; }
 body[data-perfil="Secretaria"] button.perigo,
 body[data-perfil="Secretaria"] [data-excluir-nota] { display: none; }
 
+/* ---------- interações ---------- */
+button, .botao { position: relative; overflow: hidden; isolation: isolate; }
+.onda { position: absolute; border-radius: 50%; background: currentColor; opacity: .25; transform: scale(0); animation: onda .6s ease-out forwards; pointer-events: none; z-index: -1; }
+button:not(.sec):not(.chip):not(.perigo) > .onda { background: #fff; }
+@keyframes onda { to { transform: scale(1); opacity: 0; } }
+
+/* botão enviando: fica com um giro; deu certo: um ✓ rápido */
+button.carregando { color: transparent !important; cursor: wait; opacity: 1; }
+button.carregando::after, button.feito::after {
+  position: absolute; inset: 0; display: grid; place-items: center; color: #fff; font-weight: 700; content: "";
+}
+button.sec.carregando::after { color: var(--texto); }
+button.carregando::after { content: ""; width: 16px; height: 16px; margin: auto; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: girar .7s linear infinite; }
+button.feito { color: transparent !important; }
+button.feito::after { content: "✓"; animation: aparecer .25s cubic-bezier(.2,.8,.2,1.4) both; }
+button.sec.feito::after { color: var(--ok); }
+@keyframes girar { to { transform: rotate(360deg); } }
+@keyframes aparecer { from { transform: scale(.3); opacity: 0; } to { transform: none; opacity: 1; } }
+
+.tremer { animation: tremer .42s cubic-bezier(.36,.07,.19,.97) both; }
+@keyframes tremer { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-6px); } 40%, 60% { transform: translateX(6px); } }
+
+/* entrada em cascata dos cartões e linhas */
+.surge { animation: entrar .4s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--i, 0) * 35ms); }
+
+/* luz que segue o mouse nos cartões clicáveis */
+a.indicador, .agentes .cartao, .ficha { position: relative; }
+a.indicador::after, .agentes .cartao::after, .ficha::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .25s;
+  background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 50%), rgba(176,138,74,.13), transparent 60%);
+}
+a.indicador:hover::after, .agentes .cartao:hover::after, .ficha:hover::after { opacity: 1; }
+
+/* ficha solta no quadro: "pousa" */
+.ficha.pousou { animation: pousar .38s cubic-bezier(.2,.8,.2,1.3); }
+@keyframes pousar { 0% { transform: scale(1.06) rotate(-1.5deg); box-shadow: var(--sombra-alta); } 100% { transform: none; } }
+.ficha:active { cursor: grabbing; }
+.ficha.arrastando { transform: rotate(2deg) scale(1.02); }
+
+/* menu: ícone dá um pulinho no hover, item afunda no clique */
+.menu nav a:hover svg { animation: pulinho .35s ease; }
+.menu nav a:active { transform: scale(.98); }
+@keyframes pulinho { 40% { transform: translateY(-2px) scale(1.12); } }
+.menu nav a.ativo::before { animation: barra .3s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes barra { from { transform: scaleY(0); } }
+
+/* caixinhas: estalo ao marcar */
+input[type=checkbox] { cursor: pointer; transition: transform .15s; }
+input[type=checkbox]:checked { animation: estalo .3s cubic-bezier(.2,.8,.2,1.5); }
+@keyframes estalo { 50% { transform: scale(1.25); } }
+.faisca { position: fixed; z-index: 100; width: 5px; height: 5px; margin: -2.5px; border-radius: 50%; background: var(--destaque); pointer-events: none; animation: faisca .6s ease-out forwards; }
+.faisca:nth-child(odd) { background: var(--ok); }
+@keyframes faisca { to { transform: translate(var(--dx), var(--dy)) scale(.2); opacity: 0; } }
+
+/* barra de carregamento no topo */
+.carregando-topo { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 200; pointer-events: none; opacity: 0; transition: opacity .3s; overflow: hidden; }
+.carregando-topo.ativa { opacity: 1; }
+.carregando-topo::before { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, var(--menu-marca), transparent); animation: correr 1s ease-in-out infinite; }
+@keyframes correr { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+
+/* esqueleto enquanto a tela carrega */
+.esqueleto { border-radius: var(--raio); background: linear-gradient(90deg, var(--linha) 25%, var(--painel2) 50%, var(--linha) 75%); background-size: 200% 100%; animation: brilho 1.1s linear infinite; }
+@keyframes brilho { to { background-position: -200% 0; } }
+
+/* diálogo saindo */
+dialog.fechando { animation: fechar .16s ease forwards; }
+dialog.fechando::backdrop { opacity: 0; transition: opacity .16s; }
+@keyframes fechar { to { opacity: 0; transform: translateY(8px) scale(.98); } }
+
+/* avisos empilhados */
+.avisos { position: fixed; right: 22px; bottom: 22px; z-index: 150; display: flex; flex-direction: column; gap: 8px; align-items: flex-end; }
+.toast {
+  position: relative; overflow: hidden; max-width: 420px; display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 12px 12px 14px; border-radius: var(--raio); background: var(--texto); color: #fff; box-shadow: var(--sombra-alta); font-size: 14px;
+  animation: deslizar .35s cubic-bezier(.2,.8,.2,1) both;
+}
+.toast .icone { width: 20px; height: 20px; flex: none; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; background: rgba(111,209,155,.2); color: #6fd19b; animation: aparecer .35s .1s cubic-bezier(.2,.8,.2,1.5) both; }
+.toast.erro { background: var(--perigo); }
+.toast.erro .icone { background: rgba(255,255,255,.2); color: #fff; }
+.toast .texto { flex: 1; padding-top: 1px; }
+.fechar-toast { background: none; border: 0; color: inherit; opacity: .6; padding: 0 4px; font-size: 18px; line-height: 1; font-weight: 400; }
+.fechar-toast:hover { background: none; opacity: 1; box-shadow: none; }
+.toast .tempo { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--menu-marca); transform-origin: left; animation: tempo linear forwards; }
+.toast.parado .tempo { animation-play-state: paused; }
+.toast.saindo { animation: sair .22s ease forwards; }
+@keyframes deslizar { from { opacity: 0; transform: translateX(40px); } to { opacity: 1; transform: none; } }
+@keyframes sair { to { opacity: 0; transform: translateX(40px); } }
+@keyframes tempo { to { transform: scaleX(0); } }
+
+/* escolha em botões com destaque que desliza (ex.: filtros da cobrança) */
+.chips.deslizante { position: relative; gap: 2px; padding: 3px; background: var(--painel); border: 1px solid var(--borda); border-radius: 999px; }
+.chips.deslizante .chip { border: 0; background: transparent; position: relative; z-index: 1; transition: color .25s; }
+.chips.deslizante .chip.ativo, .chips.deslizante .chip.ativo:hover { background: transparent; color: #fff; }
+.chips.deslizante .pilula { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 999px; background: var(--primaria); transition: transform .35s cubic-bezier(.2,.8,.2,1), width .35s cubic-bezier(.2,.8,.2,1); box-shadow: 0 4px 12px rgba(19,35,63,.25); }
+
+/* faixa do Início com linhas que se mexem (como um céu de pontos ligados) */
+.faixa-viva { position: relative; overflow: hidden; background: linear-gradient(120deg, #13233f, #1d3358 60%, #2a3f63); color: #fff; border-radius: 12px; padding: 24px 26px; margin-bottom: 20px; box-shadow: var(--sombra-alta); }
+.faixa-viva canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.faixa-viva > *:not(canvas) { position: relative; }
+.faixa-viva h1 { color: #fff; }
+.faixa-viva .suave { color: var(--menu-texto); }
+.faixa-viva .botao.sec, .faixa-viva button.sec { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.22); backdrop-filter: blur(4px); }
+.faixa-viva .botao.sec:hover, .faixa-viva button.sec:hover { background: rgba(255,255,255,.16); color: #fff; border-color: rgba(255,255,255,.4); }
+.faixa-viva > .barra > button:not(.sec) { background: var(--menu-marca); border-color: var(--menu-marca); color: #13233f; }
+.faixa-viva > .barra > button:not(.sec):hover { background: #d8b673; box-shadow: 0 6px 18px rgba(201,162,94,.35); }
+.faixa-viva .destaque-ouro { color: var(--menu-marca); }
+body.sem-sessao .fundo-vivo { position: fixed; inset: 0; z-index: -1; width: 100vw; height: 100vh; }
+
+/* cálculo ao vivo (ex.: parcelas da cobrança) */
+.ao-vivo { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px; border-radius: var(--raio); background: var(--destaque-suave); }
+.ao-vivo strong { font-size: 24px; font-weight: 300; font-variant-numeric: tabular-nums; color: var(--primaria); }
+.ao-vivo .pulso { animation: pulso .35s ease; }
+@keyframes pulso { 50% { transform: scale(1.06); color: var(--destaque); } }
+
+/* login: senha com olho, manter conectado */
+.campo-senha { position: relative; display: block; }
+.campo-senha input { width: 100%; padding-right: 42px; }
+.olho { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 34px; height: 30px; padding: 0; display: grid; place-items: center; background: none; border: 0; color: var(--suave); }
+.olho:hover { background: var(--destaque-suave); color: var(--texto); box-shadow: none; }
+.olho svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; }
+.olho.aberto { color: var(--destaque); }
+.olho.aberto svg { animation: pulinho .3s ease; }
+.form-acesso label.marcar { flex-direction: row; align-items: center; gap: 8px; color: var(--texto); cursor: pointer; user-select: none; }
+.form-acesso label.marcar input { width: 17px; height: 17px; margin: 0; }
+.acesso-logo { animation: flutuar 6s ease-in-out infinite; }
+@keyframes flutuar { 50% { transform: translateY(-6px); } }
+
 @keyframes entrar { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes abrir { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 @keyframes subir { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
 @keyframes pulo { 0%, 60%, 100% { transform: none; opacity: .5; } 30% { transform: translateY(-4px); opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .faixa-viva canvas, .fundo-vivo { display: none; } }
 
 /* ---------- celular (e app instalado) ---------- */
 .abrir-menu, .fundo-menu { display: none; }
@@ -448,7 +566,8 @@ body[data-perfil="Secretaria"] [data-excluir-nota] { display: none; }
   }
   dialog .form-acesso { min-width: 0; }
 
-  .aviso { left: 12px; right: 12px; bottom: 12px; max-width: none; }
+  .avisos { left: 12px; right: 12px; bottom: 12px; }
+  .toast { max-width: none; }
   .acesso { margin: 5vh 14px 0; }
   .indicadores { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

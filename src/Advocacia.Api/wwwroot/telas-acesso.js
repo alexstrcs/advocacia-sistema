@@ -9,6 +9,7 @@ function telaAcesso(titulo, conteudo) {
   document.body.classList.add("sem-sessao");
   document.getElementById("dialogo").open && document.getElementById("dialogo").close();
   app.innerHTML = `
+    <canvas class="fundo-vivo" aria-hidden="true"></canvas>
     <div class="acesso">
       <img src="img/logo.svg" alt="" class="acesso-logo">
       <div class="cartao">
@@ -18,19 +19,48 @@ function telaAcesso(titulo, conteudo) {
       <p class="suave pequeno">${esc(nomeEscritorio)}</p>
     </div>`;
   app.querySelector("input")?.focus();
+  redeViva(app.querySelector(".fundo-vivo"), { cor: "19,35,63", densidade: 14000 });
 }
+
+/** Campo de senha com o olho para mostrar/esconder o que foi digitado. */
+const campoSenha = (nome, rotulo, auto, extra = "") => `
+  <label>${rotulo}<span class="campo-senha"><input name="${nome}" type="password" required autocomplete="${auto}" ${extra}>
+    <button type="button" class="olho" aria-label="Mostrar a senha" title="Mostrar a senha"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></span></label>`;
+
+function ligarOlhos(raiz) {
+  raiz.querySelectorAll(".campo-senha .olho").forEach((b) => (b.onclick = () => {
+    const campo = b.previousElementSibling, mostrar = campo.type === "password";
+    campo.type = mostrar ? "text" : "password";
+    b.classList.toggle("aberto", mostrar);
+    b.setAttribute("aria-label", mostrar ? "Esconder a senha" : "Mostrar a senha");
+    campo.focus();
+  }));
+}
+
+const LEMBRAR_LOGIN = "pcp.login"; // só o usuário/e-mail; a senha quem guarda é o navegador, se a pessoa quiser
 
 function telaLogin() {
   sessao = null;
+  const salvo = localStorage.getItem(LEMBRAR_LOGIN) ?? "";
   telaAcesso("Entrar", `
-    <form class="form-acesso" id="form">
-      <label>E-mail<input name="email" type="email" required autocomplete="username"></label>
-      <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>
+    <form class="form-acesso" id="form" method="post" action="#">
+      <label>Usuário ou e-mail<input name="login" required autocomplete="username" autocapitalize="none" spellcheck="false" value="${esc(salvo)}"></label>
+      ${campoSenha("senha", "Senha", "current-password")}
+      <label class="marcar"><input type="checkbox" name="lembrar" ${salvo ? "checked" : ""}> Manter conectado neste computador</label>
       <button>Entrar</button>
       <p class="suave pequeno">Esqueceu a senha? Peça a um administrador do escritório para definir uma senha provisória.</p>
     </form>`);
-  aoEnviar(document.getElementById("form"), async (corpo) => {
-    const u = await api("/api/auth/entrar", { method: "POST", body: corpo });
+  const form = document.getElementById("form");
+  ligarOlhos(form);
+  if (salvo) form.senha.focus();
+  aoEnviar(form, async (corpo) => {
+    corpo.lembrar = form.lembrar.checked;
+    let u;
+    try { u = await api("/api/auth/entrar", { method: "POST", body: corpo }); }
+    catch (e) { tremer(form.closest(".cartao")); form.senha.select(); throw e; }
+    if (corpo.lembrar) localStorage.setItem(LEMBRAR_LOGIN, corpo.login.trim()); else localStorage.removeItem(LEMBRAR_LOGIN);
+    // Pede ao navegador/app para oferecer "salvar senha" (Chrome e Edge). Onde não houver suporte, nada acontece.
+    try { if (window.PasswordCredential) await navigator.credentials.store(new PasswordCredential({ id: corpo.login.trim(), password: corpo.senha, name: u.nome })); } catch { }
     u.trocarSenha ? telaSenhaObrigatoria(u) : entrarNoSistema(u);
   });
 }
@@ -40,21 +70,23 @@ function telaPrimeiroAcesso() {
     <p class="suave">Crie o usuário administrador do escritório. Depois, em <strong>Usuários</strong>, ele cadastra o resto da equipe.</p>
     <form class="form-acesso" id="form">
       <label>Seu nome<input name="nome" required autocomplete="name"></label>
-      <label>E-mail (será o seu login)<input name="email" type="email" required autocomplete="username"></label>
-      <label>Senha<input name="senha" type="password" required minlength="8" autocomplete="new-password"></label>
+      <label>E-mail<input name="email" type="email" required autocomplete="email"></label>
+      <label>Nome de usuário <span class="pequeno">(opcional, para entrar sem digitar o e-mail)</span><input name="nomeUsuario" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="ex.: joao.silva"></label>
+      ${campoSenha("senha", "Senha", "new-password", 'minlength="8"')}
       <label>Repita a senha<input name="confirmacao" type="password" required autocomplete="new-password"></label>
       <p class="suave pequeno">Mínimo de 8 caracteres, com letras e números.</p>
       <button>Criar e entrar</button>
     </form>`);
   aoEnviar(document.getElementById("form"), async (corpo) => {
     if (corpo.senha !== corpo.confirmacao) throw new Error("As senhas não conferem.");
+    if (corpo.nomeUsuario) localStorage.setItem(LEMBRAR_LOGIN, corpo.nomeUsuario.trim());
     entrarNoSistema(await api("/api/auth/primeiro-acesso", { method: "POST", body: corpo }));
   });
 }
 
 const camposNovaSenha = () => `
   <label>Senha atual<input name="senhaAtual" type="password" required autocomplete="current-password"></label>
-  <label>Nova senha<input name="novaSenha" type="password" required minlength="8" autocomplete="new-password"></label>
+  ${campoSenha("novaSenha", "Nova senha", "new-password", 'minlength="8"')}
   <label>Repita a nova senha<input name="confirmacao" type="password" required autocomplete="new-password"></label>
   <p class="suave pequeno">Mínimo de 8 caracteres, com letras e números.</p>`;
 
@@ -67,6 +99,7 @@ function telaSenhaObrigatoria(usuario) {
   telaAcesso("Crie a sua senha", `
     <p class="suave">Olá, ${esc(usuario.nome.split(" ")[0])}! Você entrou com uma senha provisória. Escolha uma senha só sua para continuar.</p>
     <form class="form-acesso" id="form">${camposNovaSenha()}<button>Salvar e entrar</button></form>`);
+  ligarOlhos(app);
   aoEnviar(document.getElementById("form"), async (corpo) => entrarNoSistema(await enviarNovaSenha(corpo)));
 }
 
@@ -77,6 +110,7 @@ function dialogoTrocarSenha() {
       ${camposNovaSenha()}
       <div class="barra" style="margin:0"><button>Salvar</button><button type="button" class="sec" data-fechar>Cancelar</button></div>
     </form>`);
+  ligarOlhos(d);
   aoEnviar(d.querySelector("form"), async (corpo) => {
     sessao = await enviarNovaSenha(corpo);
     d.close(); aviso("Senha alterada. As outras sessões abertas foram encerradas.");
@@ -156,7 +190,7 @@ rota(/^#\/usuarios$/, async () => {
           <tr><th>Nome</th><th>Perfil</th><th>Último acesso</th><th></th></tr>
           ${usuarios.map((u) => `<tr>
             <td>${esc(u.nome)} ${u.ativo ? "" : '<span class="etiqueta">inativo</span>'}${u.trocarSenha ? ' <span class="etiqueta">senha provisória</span>' : ""}
-              <br><span class="suave pequeno">${esc(u.email)}</span></td>
+              <br><span class="suave pequeno">${u.nomeUsuario ? `<strong>${esc(u.nomeUsuario)}</strong> · ` : ""}${esc(u.email)}</span></td>
             <td>${esc(PERFIS[u.perfil])}${u.acessoFinanceiro ? ' <span class="etiqueta">financeiro</span>' : ""}</td>
             <td class="pequeno">${u.ultimoAcesso ? dataHora(u.ultimoAcesso) : "—"}</td>
             <td style="white-space:nowrap"><button class="sec mini" data-editar="${u.id}">Editar</button>
@@ -171,7 +205,8 @@ rota(/^#\/usuarios$/, async () => {
         <h2>Novo usuário</h2>
         <form class="form-acesso" id="novo">
           <label>Nome<input name="nome" required></label>
-          <label>E-mail (login)<input name="email" type="email" required></label>
+          <label>E-mail<input name="email" type="email" required></label>
+          <label>Nome de usuário <span class="pequeno">(opcional)</span><input name="nomeUsuario" autocapitalize="none" spellcheck="false" placeholder="ex.: joao.silva"></label>
           <label>Perfil<select name="perfil">${opcoes(perfis, "Advogado")}</select></label>
           <label>Na equipe como<select name="membroId" data-num>${opcoes(membros.map((m) => [m.id, m.nome]), "", "— criar com o mesmo nome —")}</select></label>
           <label><span><input type="checkbox" name="acessoFinanceiro"> Acesso financeiro (cobrança e valores)</span></label>
@@ -199,6 +234,7 @@ rota(/^#\/usuarios$/, async () => {
         <h2>${esc(u.nome)}</h2>
         <p class="suave pequeno">${esc(u.email)}</p>
         <label>Nome<input name="nome" required value="${esc(u.nome)}"></label>
+        <label>Nome de usuário <span class="pequeno">(para entrar sem o e-mail; vazio = só e-mail)</span><input name="nomeUsuario" autocapitalize="none" spellcheck="false" value="${esc(u.nomeUsuario ?? "")}" placeholder="ex.: joao.silva"></label>
         <label>Perfil<select name="perfil">${opcoes(perfis, u.perfil)}</select></label>
         <label>Na equipe como<select name="membroId" data-num>${opcoes(membros.map((m) => [m.id, m.nome]), u.membroId, "— nenhum —")}</select></label>
         <label><span><input type="checkbox" name="ativo" ${u.ativo ? "checked" : ""}> Pode entrar no sistema</span></label>
@@ -210,6 +246,7 @@ rota(/^#\/usuarios$/, async () => {
     aoEnviar(f, async (corpo) => {
       corpo.ativo = f.ativo.checked;
       corpo.acessoFinanceiro = f.acessoFinanceiro.checked;
+      corpo.nomeUsuario = f.nomeUsuario.value.trim(); // vazio tira o nome de usuário
       if (corpo.membroId == null) corpo.membroId = u.membroId; // "nenhum" mantém o vínculo atual
       await api(`/api/usuarios/${u.id}`, { method: "PUT", body: corpo });
       d.close(); aviso("Usuário salvo."); rotear();

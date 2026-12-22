@@ -12,10 +12,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Advocacia.Api.Controllers;
 
-public record EntrarRequest([Required] string Email, [Required] string Senha);
-public record PrimeiroAcessoRequest([Required, MaxLength(100)] string Nome, [Required, EmailAddress, MaxLength(200)] string Email, [Required] string Senha);
+/// <summary>Login = e-mail ou nome de usuário. Lembrar = continua conectado neste computador por 30 dias.</summary>
+public record EntrarRequest(string? Login, [Required] string Senha, bool Lembrar = false, string? Email = null);
+public record PrimeiroAcessoRequest([Required, MaxLength(100)] string Nome, [Required, EmailAddress, MaxLength(200)] string Email, [Required] string Senha, string? NomeUsuario = null);
 public record TrocarSenhaRequest([Required] string SenhaAtual, [Required] string NovaSenha);
-public record UsuarioLogado(int Id, string Nome, string Email, string Perfil, bool TrocarSenha, int? MembroId, bool Financeiro);
+public record UsuarioLogado(int Id, string Nome, string Email, string? NomeUsuario, string Perfil, bool TrocarSenha, int? MembroId, bool Financeiro);
 public record SituacaoAcesso(bool PrecisaConfigurar, string Escritorio, UsuarioLogado? Usuario);
 
 /// <summary>Entrar, sair, primeiro acesso e troca de senha.</summary>
@@ -24,6 +25,7 @@ public record SituacaoAcesso(bool PrecisaConfigurar, string Escritorio, UsuarioL
 public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IConfiguration config, TimeProvider relogio) : ControllerBase
 {
     private const int TentativasAntesDeBloquear = 5;
+    private static readonly TimeSpan TempoLembrar = TimeSpan.FromDays(30);
     private static readonly TimeSpan TempoBloqueio = TimeSpan.FromMinutes(15);
 
     /// <summary>Diz se já existe usuário (senão a tela pede o primeiro administrador) e quem está logado.</summary>
@@ -60,7 +62,8 @@ public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IC
         }
         var u = new Usuario
         {
-            Nome = req.Nome.Trim(), Email = email, SenhaHash = "", Perfil = PerfilUsuario.Administrador,
+            Nome = req.Nome.Trim(), Email = email, NomeUsuario = Autenticacao.NormalizarNomeUsuario(req.NomeUsuario),
+            SenhaHash = "", Perfil = PerfilUsuario.Administrador,
             Membro = membro, CriadoEm = Agora(), UltimoAcesso = Agora(),
         };
         u.SenhaHash = hasher.HashPassword(u, req.Senha);
@@ -75,9 +78,12 @@ public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IC
     [HttpPost("entrar")]
     public async Task<UsuarioLogado> Entrar(EntrarRequest req, CancellationToken ct)
     {
-        const string invalido = "E-mail ou senha incorretos.";
-        var email = req.Email.Trim().ToLowerInvariant();
-        var u = await db.Usuarios.FirstOrDefaultAsync(x => x.Email == email, ct);
+        const string invalido = "Usuário ou senha incorretos.";
+        var login = (req.Login ?? req.Email)?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(login)) throw new RegraNegocioException("Informe o nome de usuário ou o e-mail.");
+        var u = login.Contains('@')
+            ? await db.Usuarios.FirstOrDefaultAsync(x => x.Email == login, ct)
+            : await db.Usuarios.FirstOrDefaultAsync(x => x.NomeUsuario == login, ct);
         if (u is null || !u.Ativo) throw new NaoAutorizadoException(invalido);
 
         var agora = Agora();
@@ -101,7 +107,11 @@ public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IC
         u.BloqueadoAte = null;
         u.UltimoAcesso = agora;
         await db.SaveChangesAsync(ct);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Autenticacao.Principal(u));
+        // Sem "manter conectado" o cookie some ao fechar o navegador/app; com ele, vale 30 dias (renovando com o uso).
+        var propriedades = req.Lembrar
+            ? new AuthenticationProperties { IsPersistent = true, ExpiresUtc = relogio.GetUtcNow() + TempoLembrar, AllowRefresh = true }
+            : new AuthenticationProperties { IsPersistent = false };
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Autenticacao.Principal(u), propriedades);
         return Mapear(u);
     }
 
@@ -125,11 +135,13 @@ public class AuthController(AppDbContext db, IPasswordHasher<Usuario> hasher, IC
         u.TrocarSenha = false;
         u.Carimbo = Guid.NewGuid().ToString("N"); // derruba as outras sessões
         await db.SaveChangesAsync(ct);
-        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Autenticacao.Principal(u));
+        // Mantém o "manter conectado" da sessão atual.
+        var atual = await HttpContext.AuthenticateAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, Autenticacao.Principal(u), atual.Properties ?? new AuthenticationProperties());
         return Mapear(u);
     }
 
     private DateTime Agora() => relogio.GetUtcNow().UtcDateTime;
 
-    internal static UsuarioLogado Mapear(Usuario u) => new(u.Id, u.Nome, u.Email, u.Perfil.ToString(), u.TrocarSenha, u.MembroId, u.TemFinanceiro);
+    internal static UsuarioLogado Mapear(Usuario u) => new(u.Id, u.Nome, u.Email, u.NomeUsuario, u.Perfil.ToString(), u.TrocarSenha, u.MembroId, u.TemFinanceiro);
 }

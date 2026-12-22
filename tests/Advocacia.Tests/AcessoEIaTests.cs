@@ -158,6 +158,60 @@ public class AcessoTests(ApiFactory f) : IClassFixture<ApiFactory>
         Assert.True((await adv2.GetFromJsonAsync<SituacaoAcesso>("/api/auth/situacao", Json))!.Usuario!.Financeiro);
     }
 
+    [Fact]
+    public async Task Entra_com_nome_de_usuario_ou_email_e_manter_conectado_dura_30_dias()
+    {
+        var r = await _admin.PostAsJsonAsync("/api/usuarios", new { nome = "TESTE QA Login", email = "login@teste.local", perfil = "Advogado", senhaProvisoria = "Provisoria123", nomeUsuario = " TESTE.Login " });
+        r.EnsureSuccessStatusCode();
+        var u = (await r.Content.ReadFromJsonAsync<UsuarioDto>(Json))!;
+        Assert.Equal("teste.login", u.NomeUsuario);
+
+        // Nome de usuário repetido ou inválido é recusado.
+        r = await _admin.PostAsJsonAsync("/api/usuarios", new { nome = "TESTE QA Outro", email = "outro@teste.local", perfil = "Advogado", senhaProvisoria = "Provisoria123", nomeUsuario = "teste.login" });
+        Assert.Equal(HttpStatusCode.Conflict, r.StatusCode);
+        r = await _admin.PostAsJsonAsync("/api/usuarios", new { nome = "TESTE QA Outro", email = "outro@teste.local", perfil = "Advogado", senhaProvisoria = "Provisoria123", nomeUsuario = "joão silva" });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, r.StatusCode);
+
+        // Pelo nome de usuário, sem "manter conectado": cookie de sessão (sem data de validade).
+        var anonimo = f.ClienteAnonimo();
+        r = await anonimo.PostAsJsonAsync("/api/auth/entrar", new { login = "Teste.Login", senha = "Provisoria123" });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        var cookie = r.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("advocacia.sessao="));
+        Assert.DoesNotContain("expires=", cookie, StringComparison.OrdinalIgnoreCase);
+
+        // Pelo e-mail, com "manter conectado": cookie que vale 30 dias.
+        r = await f.ClienteAnonimo().PostAsJsonAsync("/api/auth/entrar", new { login = "LOGIN@teste.local", senha = "Provisoria123", lembrar = true });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+        cookie = r.Headers.GetValues("Set-Cookie").First(c => c.StartsWith("advocacia.sessao="));
+        var expira = DateTimeOffset.Parse(cookie.Split(';').First(x => x.Trim().StartsWith("expires=", StringComparison.OrdinalIgnoreCase)).Split('=')[1]);
+        Assert.InRange((expira - DateTimeOffset.UtcNow).TotalDays, 29, 31);
+
+        // Quem ainda manda "email" (versão antiga da tela) continua entrando.
+        r = await f.ClienteAnonimo().PostAsJsonAsync("/api/auth/entrar", new { email = "login@teste.local", senha = "Provisoria123" });
+        Assert.Equal(HttpStatusCode.OK, r.StatusCode);
+
+        // Senha errada pelo nome de usuário: mesma mensagem genérica.
+        r = await f.ClienteAnonimo().PostAsJsonAsync("/api/auth/entrar", new { login = "teste.login", senha = "errada1234" });
+        Assert.Equal(HttpStatusCode.Unauthorized, r.StatusCode);
+
+        // Editar sem mandar o campo mantém; mandar vazio tira.
+        var put = await _admin.PutAsJsonAsync($"/api/usuarios/{u.Id}", new { nome = u.Nome, perfil = "Advogado", ativo = true });
+        Assert.Equal("teste.login", (await put.Content.ReadFromJsonAsync<UsuarioDto>(Json))!.NomeUsuario);
+        put = await _admin.PutAsJsonAsync($"/api/usuarios/{u.Id}", new { nome = u.Nome, perfil = "Advogado", ativo = true, nomeUsuario = "" });
+        Assert.Null((await put.Content.ReadFromJsonAsync<UsuarioDto>(Json))!.NomeUsuario);
+    }
+
+    [Fact]
+    public async Task Admin_salvando_o_proprio_cadastro_continua_logado()
+    {
+        var lista = await _admin.GetFromJsonAsync<List<UsuarioDto>>("/api/usuarios", Json);
+        var admin = lista!.First(u => u.Email == ApiFactory.EmailAdmin);
+        // A tela manda acessoFinanceiro = true para o administrador (ele sempre tem).
+        var r = await _admin.PutAsJsonAsync($"/api/usuarios/{admin.Id}", new { nome = admin.Nome, perfil = "Administrador", ativo = true, acessoFinanceiro = true, membroId = admin.MembroId });
+        r.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await _admin.GetAsync("/api/clientes")).StatusCode);
+    }
+
     private async Task<UsuarioDto> CriarUsuario(string nome, string email, PerfilUsuario perfil, string senha)
     {
         var r = await _admin.PostAsJsonAsync("/api/usuarios", new { nome, email, perfil = perfil.ToString(), senhaProvisoria = senha });

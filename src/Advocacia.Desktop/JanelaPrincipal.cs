@@ -47,7 +47,8 @@ public class JanelaPrincipal : Form
             core.Settings.IsStatusBarEnabled = false;
             core.Settings.AreDevToolsEnabled = Debugger.IsAttached;
             core.Settings.IsGeneralAutofillEnabled = false;
-            core.Settings.IsPasswordAutosaveEnabled = false;
+            // O Edge embutido oferece salvar a senha do login (fica guardada e criptografada pelo Windows, só neste usuário do PC).
+            core.Settings.IsPasswordAutosaveEnabled = true;
             core.DocumentTitleChanged += (_, _) =>
                 Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? "Sistema do Escritório" : core.DocumentTitle;
 

@@ -44,13 +44,17 @@ rota(/^#\/inicio$/, async () => {
     ["Andamentos novos", novosAndamentos, "#/processos", false],
   ];
 
+  const primeiroNome = (sessao?.nome ?? "").split(" ")[0];
   app.innerHTML = `
-    <div class="barra cabecalho-inicio">
-      <div><h1 style="margin:0">${saudacao}</h1><div class="suave">${esc(nomeDia.charAt(0).toUpperCase() + nomeDia.slice(1))}</div></div>
+    <div class="faixa-viva">
+      <canvas aria-hidden="true"></canvas>
+      <div class="barra cabecalho-inicio" style="margin:0">
+      <div><h1 style="margin:0">${saudacao}${primeiroNome ? `, <span class="destaque-ouro">${esc(primeiroNome)}</span>` : ""}</h1><div class="suave">${esc(nomeDia.charAt(0).toUpperCase() + nomeDia.slice(1))}</div></div>
       <span class="espaco"></span>
       <button class="sec" id="nova-tarefa">+ Tarefa</button>
       <a class="botao sec" href="#/atendimentos?abrir=novo">+ Atendimento</a>
       <button id="novo-compromisso">+ Compromisso</button>
+      </div>
     </div>
 
     <div class="indicadores">${indicadores.map(([rotulo, n, link, alerta]) => `
@@ -94,6 +98,7 @@ rota(/^#\/inicio$/, async () => {
         </div>
       </div>
     </div>`;
+  redeViva(app.querySelector(".faixa-viva canvas"));
 
   document.getElementById("novo-compromisso").onclick = () => editarCompromisso(null, () => rotear());
   document.getElementById("nova-tarefa").onclick = () => editarTarefa(null, () => rotear(), { coluna: "Hoje" });

@@ -99,6 +99,18 @@ public static class Autenticacao
     public static int? UsuarioId(this ClaimsPrincipal p) =>
         int.TryParse(p.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : null;
 
+    /// <summary>
+    /// Nome de usuário: 3 a 40 caracteres, letras sem acento, números, ponto, hífen ou sublinhado. Vazio = sem nome de usuário.
+    /// </summary>
+    public static string? NormalizarNomeUsuario(string? nome)
+    {
+        var n = nome?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(n)) return null;
+        if (!System.Text.RegularExpressions.Regex.IsMatch(n, "^[a-z0-9][a-z0-9._-]{2,39}$"))
+            throw new RegraNegocioException("O nome de usuário precisa ter de 3 a 40 caracteres: letras sem acento, números, ponto, hífen ou sublinhado (ex.: joao.silva).");
+        return n;
+    }
+
     /// <summary>Senha com pelo menos 8 caracteres, letras e números.</summary>
     public static void ValidarSenha(string? senha)
     {

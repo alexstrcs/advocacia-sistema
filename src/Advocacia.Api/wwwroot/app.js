@@ -58,27 +58,93 @@ const opcoes = (lista, atual, vazio) =>
 
 // ---------- avisos, diálogo e API ----------
 
+const poucoMovimento = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Aviso no canto: empilha, some sozinho (com a barrinha do tempo) e fecha no ×. */
 function aviso(msg, erro = false) {
-  const el = document.getElementById("aviso");
-  el.textContent = msg;
-  el.className = "aviso" + (erro ? " erro" : "");
-  el.hidden = true;
-  void el.offsetWidth; // reinicia a animação de entrada
-  el.hidden = false;
-  clearTimeout(aviso.t);
-  aviso.t = setTimeout(() => (el.hidden = true), erro ? 7000 : 3000);
+  const pilha = document.getElementById("aviso");
+  pilha.hidden = false;
+  const el = document.createElement("div");
+  el.className = "toast" + (erro ? " erro" : "");
+  el.setAttribute("role", erro ? "alert" : "status");
+  const tempo = erro ? 7000 : 3200;
+  el.innerHTML = `<span class="icone">${erro ? "!" : "✓"}</span><span class="texto"></span>
+    <button type="button" class="fechar-toast" aria-label="Fechar">×</button><i class="tempo" style="animation-duration:${tempo}ms"></i>`;
+  el.querySelector(".texto").textContent = msg;
+  const tirar = () => {
+    if (el.classList.contains("saindo")) return;
+    el.classList.add("saindo");
+    setTimeout(() => el.remove(), poucoMovimento() ? 0 : 220);
+  };
+  el.querySelector(".fechar-toast").onclick = tirar;
+  let t = setTimeout(tirar, tempo);
+  el.onmouseenter = () => { clearTimeout(t); el.classList.add("parado"); };
+  el.onmouseleave = () => { el.classList.remove("parado"); t = setTimeout(tirar, 1500); };
+  pilha.appendChild(el);
+  while (pilha.children.length > 4) pilha.firstElementChild.remove();
+}
+
+/** Balança um elemento (ex.: senha errada). */
+function tremer(el) {
+  if (!el || poucoMovimento()) return;
+  el.classList.remove("tremer"); void el.offsetWidth; el.classList.add("tremer");
+}
+
+/** Pequena explosão de pontinhos dourados (tarefa concluída, pagamento lançado). */
+function festejar(el) {
+  if (!el || poucoMovimento()) return;
+  const r = el.getBoundingClientRect();
+  for (let i = 0; i < 10; i++) {
+    const p = document.createElement("i");
+    p.className = "faisca";
+    const ang = (Math.PI * 2 * i) / 10, dist = 18 + Math.random() * 14;
+    p.style.left = r.left + r.width / 2 + "px";
+    p.style.top = r.top + r.height / 2 + "px";
+    p.style.setProperty("--dx", Math.cos(ang) * dist + "px");
+    p.style.setProperty("--dy", Math.sin(ang) * dist + "px");
+    document.body.appendChild(p);
+    setTimeout(() => p.remove(), 600);
+  }
 }
 
 const dialogo = document.getElementById("dialogo");
+// Fecha com uma saída suave em vez de sumir de uma vez.
+const _fecharDialogo = dialogo.close.bind(dialogo);
+dialogo.close = (valor) => {
+  if (!dialogo.open || poucoMovimento()) return _fecharDialogo(valor);
+  dialogo.classList.add("fechando");
+  clearTimeout(dialogo._t);
+  dialogo._t = setTimeout(() => { dialogo.classList.remove("fechando"); _fecharDialogo(valor); }, 160);
+};
 /** Abre um diálogo com o HTML dado; devolve o elemento para ligar os eventos. */
 function abrirDialogo(html) {
+  clearTimeout(dialogo._t);
+  dialogo.classList.remove("fechando");
+  if (dialogo.open) _fecharDialogo();
   dialogo.innerHTML = html;
   dialogo.showModal();
   dialogo.querySelectorAll("[data-fechar]").forEach((b) => (b.onclick = () => dialogo.close()));
   return dialogo;
 }
 
+/** Barrinha dourada no topo enquanto alguma chamada ao servidor está em andamento. */
+let _emAndamento = 0;
+function carregando(mais) {
+  _emAndamento = Math.max(0, _emAndamento + mais);
+  const barra = document.getElementById("carregando-topo");
+  if (!barra) return;
+  clearTimeout(carregando.t);
+  if (_emAndamento > 0) carregando.t = setTimeout(() => barra.classList.add("ativa"), 150); // só se demorar
+  else { barra.classList.remove("ativa"); }
+}
+
 async function api(url, opcoesFetch = {}) {
+  carregando(+1);
+  try { return await chamarApi(url, opcoesFetch); }
+  finally { carregando(-1); }
+}
+
+async function chamarApi(url, opcoesFetch = {}) {
   const init = { ...opcoesFetch };
   if (init.body && !(init.body instanceof FormData)) {
     init.headers = { "Content-Type": "application/json" };
@@ -116,10 +182,13 @@ function aoEnviar(form, acao) {
   form.onsubmit = async (e) => {
     e.preventDefault();
     const botao = form.querySelector("button:not([type=button])");
-    if (botao) botao.disabled = true;
-    try { await acao(lerForm(form)); }
-    catch (err) { aviso(err.message, true); }
-    finally { if (botao) botao.disabled = false; }
+    if (botao) { botao.disabled = true; botao.classList.add("carregando"); }
+    try {
+      await acao(lerForm(form));
+      if (botao?.isConnected) { botao.classList.add("feito"); setTimeout(() => botao.classList.remove("feito"), 900); }
+    }
+    catch (err) { aviso(err.message, true); if (botao?.isConnected) tremer(botao); }
+    finally { if (botao) { botao.disabled = false; botao.classList.remove("carregando"); } }
   };
 }
 
@@ -194,6 +263,108 @@ function ligarMenuCelular() {
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") alternar(false); });
 }
 
+const ESQUELETO = `<div class="esqueleto" style="width:240px;height:30px;margin-bottom:22px"></div>
+  <div class="indicadores">${'<div class="esqueleto" style="height:78px"></div>'.repeat(4)}</div>
+  <div class="esqueleto" style="height:260px"></div>`;
+
+/** Cartões, fichas e linhas entram um depois do outro. */
+function cascata(raiz) {
+  if (poucoMovimento()) return;
+  const itens = raiz.querySelectorAll(".indicador, .cartao, .agentes > *, .coluna, .dia, table tr:not(:first-child)");
+  [...itens].slice(0, 40).forEach((el, i) => { el.style.setProperty("--i", i); el.classList.add("surge"); });
+}
+
+/** Efeitos de toque que valem para o sistema todo (ligados uma vez só). */
+function ligarEfeitos() {
+  // Onda a partir do ponto do clique nos botões.
+  document.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("button:not(.olho):not(.fechar-toast), .botao, .chip");
+    if (!b || b.disabled || poucoMovimento()) return;
+    const r = b.getBoundingClientRect(), tam = Math.max(r.width, r.height) * 2;
+    const onda = document.createElement("span");
+    onda.className = "onda";
+    onda.style.cssText = `width:${tam}px;height:${tam}px;left:${e.clientX - r.left - tam / 2}px;top:${e.clientY - r.top - tam / 2}px`;
+    b.appendChild(onda);
+    setTimeout(() => onda.remove(), 600);
+  });
+  // Luz que acompanha o mouse nos cartões clicáveis.
+  document.addEventListener("pointermove", (e) => {
+    const c = e.target.closest?.("a.indicador, .agentes .cartao, .ficha");
+    if (!c) return;
+    const r = c.getBoundingClientRect();
+    c.style.setProperty("--mx", e.clientX - r.left + "px");
+    c.style.setProperty("--my", e.clientY - r.top + "px");
+  });
+  // Marcou uma caixinha de lista (tarefa, documento recebido): faísca.
+  document.addEventListener("change", (e) => {
+    const c = e.target;
+    if (c.type === "checkbox" && c.checked && c.closest(".lista-simples, .checklist")) festejar(c);
+  });
+}
+
+/**
+ * Rede de pontos ligados que se mexe devagar e reage ao mouse (fundo do login e faixa do Início).
+ * Para sozinha quando o canvas sai da tela.
+ */
+function redeViva(canvas, { cor = "201,162,94", densidade = 9000 } = {}) {
+  if (!canvas || poucoMovimento()) return;
+  const ctx = canvas.getContext("2d");
+  let pts = [], w = 0, h = 0, mouse = null;
+  const medir = () => {
+    const r = canvas.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    w = r.width; h = r.height;
+    canvas.width = w * dpr; canvas.height = h * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const n = Math.min(90, Math.round((w * h) / densidade));
+    pts = Array.from({ length: n }, () => ({ x: Math.random() * w, y: Math.random() * h, vx: (Math.random() - .5) * .35, vy: (Math.random() - .5) * .35 }));
+  };
+  const alvo = canvas.parentElement;
+  alvo.addEventListener("pointermove", (e) => { const r = canvas.getBoundingClientRect(); mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; });
+  alvo.addEventListener("pointerleave", () => (mouse = null));
+  const passo = () => {
+    if (!canvas.isConnected) return; // trocou de tela
+    ctx.clearRect(0, 0, w, h);
+    for (const p of pts) {
+      p.x += p.vx; p.y += p.vy;
+      if (p.x < 0 || p.x > w) p.vx *= -1;
+      if (p.y < 0 || p.y > h) p.vy *= -1;
+      if (mouse) { const dx = mouse.x - p.x, dy = mouse.y - p.y, d = Math.hypot(dx, dy); if (d < 140) { p.x -= dx / d * .6; p.y -= dy / d * .6; } }
+    }
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i];
+      for (let j = i + 1; j < pts.length; j++) {
+        const b = pts[j], d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d < 120) { ctx.strokeStyle = `rgba(${cor},${(1 - d / 120) * .35})`; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      }
+      ctx.fillStyle = `rgba(${cor},.7)`; ctx.beginPath(); ctx.arc(a.x, a.y, 1.6, 0, 7); ctx.fill();
+    }
+    requestAnimationFrame(passo);
+  };
+  medir();
+  new ResizeObserver(medir).observe(canvas);
+  requestAnimationFrame(passo);
+}
+
+/** Grupo de botões com um destaque que desliza até o escolhido. */
+function pilulaDeslizante(grupo) {
+  if (!grupo) return;
+  grupo.classList.add("deslizante");
+  const pilula = grupo.querySelector(".pilula") ?? grupo.insertAdjacentElement("afterbegin", Object.assign(document.createElement("span"), { className: "pilula" }));
+  const mover = () => {
+    const ativo = grupo.querySelector(".ativo");
+    if (!ativo) { pilula.style.width = "0"; return; }
+    pilula.style.width = ativo.offsetWidth + "px";
+    pilula.style.transform = `translateX(${ativo.offsetLeft}px)`;
+  };
+  new MutationObserver(mover).observe(grupo, { subtree: true, attributes: true, attributeFilter: ["class"] });
+  requestAnimationFrame(mover);
+}
+
+/** Troca o número com um pulinho (cálculos que mudam enquanto a pessoa digita). */
+function pulsar(el) {
+  if (!el || poucoMovimento()) return;
+  el.classList.remove("pulso"); void el.offsetWidth; el.classList.add("pulso");
+}
+
 const parametro = (nome) => new URLSearchParams(location.hash.split("?")[1] ?? "").get(nome);
 
 async function rotear() {
@@ -206,14 +377,18 @@ async function rotear() {
     const m = caminho.match(re);
     if (m) {
       app.classList.remove("tela");
+      // Tela que demora: mostra o "esqueleto" em vez de deixar a anterior parada.
+      const esqueleto = setTimeout(() => (app.innerHTML = ESQUELETO), 180);
       try { await tela(...m.slice(1)); }
       catch (e) {
         console.error(e);
         app.innerHTML = `<div class="cartao"><h2>Não foi possível abrir esta tela</h2><p>${esc(e.message)}</p>
           <button class="sec" onclick="rotear()">Tentar de novo</button></div>`;
       }
+      clearTimeout(esqueleto);
       void app.offsetWidth;
       app.classList.add("tela"); // entrada suave de cada tela
+      cascata(app);
       window.scrollTo(0, 0);
       return;
     }
@@ -330,6 +505,9 @@ function ligarQuadro(raiz, aoSoltar) {
       const posicao = [...col.querySelectorAll(".ficha")].indexOf(arrastada);
       const id = +arrastada.dataset.id;
       arrastada = null;
+      const solta = raiz.querySelector(`.ficha[data-id="${id}"]`);
+      solta?.classList.add("pousou");
+      setTimeout(() => solta?.classList.remove("pousou"), 400);
       try { await aoSoltar(id, col.dataset.coluna, posicao); }
       catch (err) { aviso(err.message, true); }
     };
@@ -361,6 +539,7 @@ function entrarNoSistema(usuario) {
     window.addEventListener("hashchange", () => sessao && rotear());
     ligarPesquisaRapida();
     ligarNavegacao();
+    ligarEfeitos();
     _ligado = true;
   }
   // Tela aberta antes (ex.: de outro usuário) que este perfil não acessa: vai para o Início.

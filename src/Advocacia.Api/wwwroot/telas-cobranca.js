@@ -30,6 +30,7 @@ rota(/^#\/cobranca$/, async () => {
       <button id="nova">+ Nova cobrança</button>
     </div>
     <div id="lista"></div>`;
+  pilulaDeslizante(document.getElementById("situacao"));
 
   const carregar = async () => {
     const termo = document.getElementById("busca").value;
@@ -178,7 +179,7 @@ async function editarCobranca(id, depois, padrao = {}) {
       <label>Valor total<input name="valorTotal" required inputmode="decimal" value="${valorCampo(atual.valorTotal)}" placeholder="Ex.: 3.000,00"></label>
       <label>Em quantas vezes<input name="parcelas" type="number" min="1" max="360" required data-num value="${atual.parcelas}"></label>
       <label>1º vencimento<input name="primeiroVencimento" type="date" value="${esc(atual.primeiroVencimento)}"></label>
-      <p class="largo suave pequeno" id="previa" style="margin:0"></p>
+      <div class="largo ao-vivo" id="previa-caixa" hidden><strong id="previa-valor"></strong><span class="suave pequeno" id="previa"></span></div>
       <div class="largo"><div class="pequeno suave" style="margin-bottom:4px">Processos</div><div id="processos" class="pequeno"></div></div>
       <label class="largo">Observações<textarea name="observacoes" rows="2">${esc(atual.observacoes)}</textarea></label>
       <div class="acoes"><button>Salvar</button><button type="button" class="sec" data-fechar>Cancelar</button></div>
@@ -187,8 +188,12 @@ async function editarCobranca(id, depois, padrao = {}) {
   const previa = () => {
     const total = lerValor(form.valorTotal.value), n = Math.max(1, +form.parcelas.value || 1);
     const venc = form.primeiroVencimento.value;
-    d.querySelector("#previa").textContent = total > 0
-      ? `${n}x de ${reais(Math.floor((total / n) * 100) / 100)}${venc ? `, a 1ª em ${data(venc)} e as outras no mesmo dia dos meses seguintes` : ""}.` : "";
+    const caixa = d.querySelector("#previa-caixa"), valor = d.querySelector("#previa-valor");
+    caixa.hidden = !(total > 0);
+    if (!(total > 0)) return;
+    const novo = `${n}x de ${reais(Math.floor((total / n) * 100) / 100)}`;
+    if (valor.textContent !== novo) { valor.textContent = novo; pulsar(valor); }
+    d.querySelector("#previa").textContent = venc ? `a 1ª em ${data(venc)} e as outras no mesmo dia dos meses seguintes` : "por mês";
   };
   const carregarProcessos = async (marcados) => {
     const caixa = d.querySelector("#processos");

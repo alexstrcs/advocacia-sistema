@@ -12,9 +12,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="PCP">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <link rel="stylesheet" href="styles.css?v=12">
+  <link rel="stylesheet" href="styles.css?v=13">
 </head>
 <body class="sem-sessao">
+  <div id="carregando-topo" class="carregando-topo" aria-hidden="true"></div>
   <aside class="menu">
     <a class="marca" href="#/inicio" title="Início">
       <img src="img/logo.svg" alt="">
@@ -58,13 +59,13 @@
     <main id="app"></main>
   </div>
   <div id="fundo-menu" class="fundo-menu"></div>
-  <div id="aviso" class="aviso" hidden></div>
+  <div id="aviso" class="avisos" aria-live="polite" hidden></div>
   <dialog id="dialogo"></dialog>
-  <script src="app.js?v=12"></script>
-  <script src="telas-escritorio.js?v=12"></script>
-  <script src="telas-ia.js?v=12"></script>
-  <script src="telas-cobranca.js?v=12"></script>
-  <script src="telas-acesso.js?v=12"></script>
+  <script src="app.js?v=13"></script>
+  <script src="telas-escritorio.js?v=13"></script>
+  <script src="telas-ia.js?v=13"></script>
+  <script src="telas-cobranca.js?v=13"></script>
+  <script src="telas-acesso.js?v=13"></script>
   <script>
     if (typeof iniciar === "function") iniciar();
     else document.getElementById("app").innerHTML =

@@ -10,6 +10,8 @@ public class Usuario
     public required string Nome { get; set; }
     /// <summary>Em minúsculas; é o login.</summary>
     public required string Email { get; set; }
+    /// <summary>Nome de usuário opcional (em minúsculas), para entrar sem digitar o e-mail.</summary>
+    public string? NomeUsuario { get; set; }
     public required string SenhaHash { get; set; }
     public PerfilUsuario Perfil { get; set; }
     /// <summary>Vê e mexe na cobrança (valores). O administrador sempre tem; para os outros, marcado em Usuários.</summary>
